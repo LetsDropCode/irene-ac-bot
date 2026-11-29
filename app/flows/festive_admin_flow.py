@@ -27,7 +27,16 @@ def home(sender, actor, state):
                 "Preview, refresh and share the weekly edition",
             )
         )
-    state.update(mode="admin_home", kind="ADMIN", token=None, replacement_pending=False)
+    choices.append(
+        (PREFIX + "add", "Add a date", "3 Dec 2026–3 Jan 2027 · open a hosting slot")
+    )
+    state.update(
+        mode="admin_home",
+        kind="ADMIN",
+        token=None,
+        screen=None,
+        replacement_pending=False,
+    )
     chat.menu(sender, actor, state, body, choices)
 
 
@@ -139,6 +148,7 @@ def handle(sender, actor, state, command, key, raw_text):
         and (raw_text or "").isdigit()
         and state.get("kind") == "ADMIN"
         and state.get("mode") != "admin_search"
+        and state.get("screen") != "ADD_DATE"
     ):
         index = int(raw_text) - 1
         if 0 <= index < len(state.get("shown", [])):
@@ -186,6 +196,8 @@ def handle(sender, actor, state, command, key, raw_text):
             raise domain.FestiveError("Choose a queue from FESTIVE ADMIN.")
         state.update(admin_filter=queue, replacement_pending=False)
         chat.start(sender, actor, state, "ADMIN")
+    elif key == PREFIX + "add":
+        chat.start(sender, actor, state, "ADMIN", add_date=True)
     elif key == PREFIX + "weekly":
         return festive_weekly_flow.handle(sender, actor, state, "WEEKLY", "", "WEEKLY")
     elif key == PREFIX + "search":

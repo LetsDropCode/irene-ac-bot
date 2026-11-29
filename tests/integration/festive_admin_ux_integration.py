@@ -62,9 +62,10 @@ class CaptainUXIntegrationTests(unittest.TestCase):
         with patch.dict(os.environ, {"FESTIVE_WEEKLY_DIGEST_ENABLED": "true"}):
             self.send("FESTIVE ADMIN")
         rows = self.messages[-1]["interactive"]["action"]["sections"][0]["rows"]
-        self.assertEqual(len(rows), 6)
+        self.assertEqual(len(rows), 7)
         self.assertEqual(rows[0]["title"], "Ready for review")
-        self.assertEqual(rows[-1]["id"], admin.PREFIX + "weekly")
+        self.assertEqual(rows[-2]["id"], admin.PREFIX + "weekly")
+        self.assertEqual(rows[-1]["id"], admin.PREFIX + "add")
 
     def test_text_empty_review_queue_and_return_home(self):
         self.send("FESTIVE ADMIN TEXT")

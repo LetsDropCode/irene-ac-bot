@@ -140,6 +140,10 @@ def render(sender, actor, state, response):
                 )
             )
         menu(sender, actor, state, summary, options)
+    elif screen == "ADD_DATE" and is_admin:
+        state["shown"] = []
+        save_chat(actor, state)
+        say(sender, summary)
     elif screen in {"BOOK", "REVIEW"}:
         state["shown"] = [
             "festive:confirm:" + callback_revision(state),
@@ -213,6 +217,12 @@ def render(sender, actor, state, response):
                 "What would you like to do next?",
                 [
                     (
+                        "festive:admin:add",
+                        "Add another date",
+                        "Open another hosting slot",
+                    )
+                    if data.get("date_added")
+                    else (
                         "festive:admin:queue:review",
                         "Next review",
                         "See details awaiting approval",
@@ -235,12 +245,12 @@ def calendar(sender, actor, state, page=0):
         "CANCELLED": "Cancelled",
         "COMPLETED": "Completed",
     }
-    state.update(mode="calendar", token=None)
+    state.update(mode="calendar", token=None, screen=None)
     menu(
         sender,
         actor,
         state,
-        "🎄 Irene AC Festive Run Adventures\nDifferent hosts. Different routes. One Irene family. 💚\n14 festive dates · select a run. HOST to volunteer.",
+        f"🎄 Irene AC Festive Run Adventures\nDifferent hosts. Different routes. One Irene family. 💚\n{len(rows)} festive dates · select a run. HOST to volunteer.",
         [
             (
                 "festive:run:" + str(r["run_date"]),
@@ -253,9 +263,9 @@ def calendar(sender, actor, state, page=0):
     )
 
 
-def start(sender, actor, state, kind):
-    token, response = flows.create_session(actor, kind)
-    state.update(mode="form", token=token, kind=kind)
+def start(sender, actor, state, kind, *, add_date=False):
+    token, response = flows.create_session(actor, kind, add_date=add_date)
+    state.update(mode="form", token=token, kind=kind, screen=None)
     caps = capabilities(state.get("client", "auto"))
     if not response["data"].get("options") and kind != "ADMIN":
         state.update(token=None, mode=None)
@@ -360,6 +370,7 @@ def handle(actions, sender, raw_text, button):
                 not key
                 and (raw_text or "").isdigit()
                 and not state.get("replacement_pending")
+                and state.get("screen") != "ADD_DATE"
             ):
                 number = int(raw_text) - 1
                 if not 0 <= number < len(state.get("shown", [])):
@@ -378,7 +389,9 @@ def handle(actions, sender, raw_text, button):
                     "Festive session cancelled. Saved registrations and drafts are kept.",
                 )
             elif command == "BACK" or key == "festive:back":
-                if state.get("token"):
+                if state.get("kind") == "ADMIN" and state.get("screen") == "ADD_DATE":
+                    admin_ui.home(sender, actor, state)
+                elif state.get("token"):
                     submit(sender, actor, state, {}, back=True)
                 elif state.get("kind") == "ADMIN":
                     admin_ui.home(sender, actor, state)
@@ -536,6 +549,8 @@ def handle(actions, sender, raw_text, button):
                             "reminders": key.endswith(":yes"),
                         },
                     )
+                elif state.get("screen") == "ADD_DATE" and raw_text and not key:
+                    submit(sender, actor, state, {"day": raw_text})
                 elif state.get("replacement_pending") and (raw_text or "").isdigit():
                     state["replacement_pending"] = False
                     submit(
