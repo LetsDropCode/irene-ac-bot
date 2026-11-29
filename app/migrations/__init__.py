@@ -13,6 +13,7 @@ from app.migrations.versions import (
     v20261111_admin_undo,
     v20261118_festive_runs,
     v20261120_festive_weekly,
+    v20261129_festive_add_dates,
 )
 
 MIGRATIONS = (
@@ -27,6 +28,7 @@ MIGRATIONS = (
     v20261111_admin_undo,
     v20261118_festive_runs,
     v20261120_festive_weekly,
+    v20261129_festive_add_dates,
 )
 _MIGRATION_LOCK = 733120260106
 

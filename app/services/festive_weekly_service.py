@@ -128,7 +128,7 @@ def snapshot(rows, week):
     result = []
     for row in sorted(rows, key=lambda r: str(r["run_date"])):
         day = date.fromisoformat(str(row["run_date"]))
-        if not week <= day <= week + timedelta(days=6) or str(day) not in domain.DATES:
+        if not week <= day <= week + timedelta(days=6):
             continue
         status = row["status"]
         # Draft transitions do not change the public announcement.

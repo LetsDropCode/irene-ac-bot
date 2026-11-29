@@ -83,14 +83,22 @@ def view(screen, **data):
     return {"screen": screen, "data": {"error": "", **data}}
 
 
-def create_session(actor, kind):
+def create_session(actor, kind, *, add_date=False):
     token = "festive." + secrets.token_urlsafe(32)
     with get_cursor() as cur:
         m = domain.member(cur, actor, admin=kind == "ADMIN")
         if not enabled(m["phone"]):
             raise domain.FestiveError("Festive runs are not enabled for this account.")
         session = {"member_id": actor, "kind": kind}
-        state = selection_view(cur, session)
+        if add_date:
+            if kind != "ADMIN":
+                raise domain.FestiveError("Club administrator access is required.")
+            state = view(
+                "ADD_DATE",
+                summary="📅 *Add a festive date*\n\nSend the date as DD/MM/YYYY or YYYY-MM-DD.\nFor example: 04/12/2026\n\nAllowed: 3 December 2026–3 January 2027, inclusive. Past dates cannot be added.\n\nYou'll review it before saving. BACK returns to the captain desk; CANCEL closes this session.",
+            )
+        else:
+            state = selection_view(cur, session)
         state["data"]["revision"] = "0"
         cur.execute(
             "INSERT INTO festive_run_sessions(token_hash,member_id,kind,state) VALUES (%s,%s,%s,%s)",
@@ -304,6 +312,21 @@ def advance(cur, session, data):
             "DONE",
             summary="Cancelled. Previously saved registrations and drafts are kept.",
         )
+    if screen == "ADD_DATE" and kind == "ADMIN":
+        day = domain.check_new_date(cur, actor, data.get("day"))
+        weekly_note = (
+            "This date is before weekly announcements begin on 7 December. Share it separately."
+            if day < date(2026, 12, 7)
+            else "It will be included when its weekly announcement is next generated or refreshed."
+        )
+        return {
+            **view(
+                "REVIEW",
+                summary=f"📅 *Add {admin_ui.day_label(day)}?*\n\nThe date will appear in RUNS and HOST as *Host needed*. No host or run details will be assigned.\n\n{weekly_note}\nNo announcement is sent by this action.\n\nConfirm to add it, or choose Back to change the date.",
+                confirm_label="Add date",
+            ),
+            "selected": {"day": str(day), "operation": "ADD_DATE"},
+        }
     if screen == "CHOOSE":
         key = data.get("choice")
         options = selection_view(cur, session)["data"]["options"]
@@ -454,6 +477,13 @@ def advance(cur, session, data):
         if data.get("confirm") is not True:
             raise domain.FestiveError("Please confirm or go BACK.")
         op = selected["operation"]
+        if op == "ADD_DATE" and kind == "ADMIN":
+            row = domain.add_date(cur, actor, day)
+            return view(
+                "DONE",
+                date_added=True,
+                summary=f"✅ *{admin_ui.day_label(row['run_date'])} added*\nThe date is open for hosting in RUNS and HOST.\nChoose All dates to assign a lead host, or let members volunteer using HOST.",
+            )
         if op == "details":
             domain.save_details(
                 cur,

@@ -7,16 +7,20 @@ changes commit together.
 
 import ipaddress
 import re
-from datetime import datetime, time
+from datetime import date, datetime, time
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from psycopg2.extras import Json
 
 from app.config import ADMIN_NUMBERS
-from app.migrations.versions.v20261118_festive_runs import DATES
+from app.migrations.versions import v20261118_festive_runs as seeded_programme
 
 TZ = ZoneInfo("Africa/Johannesburg")
+# Original seed dates remain available for release checks; live slots are DB-backed.
+DATES = seeded_programme.DATES
+PROGRAMME_START = date(2026, 12, 3)
+PROGRAMME_END = date(2027, 1, 3)
 TRANSITIONS = {
     "OPEN": {"HOST_ASSIGNED", "CANCELLED"},
     "HOST_ASSIGNED": {"DETAILS_PENDING", "PENDING_APPROVAL", "OPEN", "CANCELLED"},
@@ -66,15 +70,62 @@ def member(cur, member_id, admin=False):
     return row
 
 
+def parse_run_date(value):
+    text = str(value).strip()
+    try:
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            return date.fromisoformat(text)
+        if re.fullmatch(r"\d{2}/\d{2}/\d{4}", text):
+            return datetime.strptime(text, "%d/%m/%Y").date()
+    except ValueError:
+        pass
+    raise FestiveError(
+        "Use a valid date as DD/MM/YYYY or YYYY-MM-DD, for example 04/12/2026."
+    )
+
+
+def check_new_date(cur, actor, value):
+    member(cur, actor, admin=True)
+    day = parse_run_date(value)
+    if not PROGRAMME_START <= day <= PROGRAMME_END:
+        raise FestiveError(
+            "Choose a date from 3 December 2026 to 3 January 2027, inclusive."
+        )
+    if day < now().date():
+        raise FestiveError(
+            "That date has passed. Choose today or a future festive date."
+        )
+    cur.execute("SELECT 1 FROM festive_run_slots WHERE run_date=%s", (day,))
+    if cur.fetchone():
+        raise FestiveError(
+            "That date is already in the calendar. Use All festive dates to manage it, or go BACK to choose another date."
+        )
+    return day
+
+
+def add_date(cur, actor, value):
+    day = check_new_date(cur, actor, value)
+    cur.execute(
+        "INSERT INTO festive_run_slots(run_date) VALUES (%s) ON CONFLICT (run_date) DO NOTHING RETURNING *",
+        (day,),
+    )
+    row = cur.fetchone()
+    if not row:
+        raise FestiveError(
+            "That date was just added by another captain. Open All festive dates to manage it."
+        )
+    audit(cur, row, actor, "ADD_DATE", bump=False)
+    return row
+
+
 def slot(cur, day, future=True):
-    if str(day) not in DATES:
-        raise FestiveError("Choose one of the 14 festive dates.")
+    day = parse_run_date(day)
     cur.execute(
         "SELECT * FROM festive_run_slots WHERE run_date = %s FOR UPDATE", (day,)
     )
     row = cur.fetchone()
     if not row:
-        raise FestiveError("The festive calendar is not available yet.")
+        raise FestiveError("Choose an existing date from the festive calendar.")
     if future and row["run_date"] < now().date():
         raise FestiveError("This run date has passed.")
     return row

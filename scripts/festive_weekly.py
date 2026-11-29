@@ -42,6 +42,11 @@ def main():
                 "SELECT run_date,status FROM festive_run_slots ORDER BY run_date"
             )
             calendar = cur.fetchall()
+        dates = {str(r["run_date"]) for r in calendar}
+        valid_calendar = set(domain.DATES) <= dates and all(
+            domain.PROGRAMME_START <= r["run_date"] <= domain.PROGRAMME_END
+            for r in calendar
+        )
         print(
             json.dumps(
                 {
@@ -50,8 +55,8 @@ def main():
                     "configuration_error": error,
                     "migration_applied": migrated,
                     "calendar_dates": [str(r["run_date"]) for r in calendar],
-                    "exact_programme_dates": tuple(str(r["run_date"]) for r in calendar)
-                    == domain.DATES,
+                    "programme_dates_valid": valid_calendar,
+                    "additional_dates": sorted(dates - set(domain.DATES)),
                     "schedule": {
                         "time": os.getenv("FESTIVE_WEEKLY_DIGEST_TIME", "06:00"),
                         "timezone": os.getenv(
@@ -68,11 +73,7 @@ def main():
                 indent=2,
             )
         )
-        if (
-            error
-            or not migrated
-            or tuple(str(r["run_date"]) for r in calendar) != domain.DATES
-        ):
+        if error or not migrated or not valid_calendar:
             return 1
     if args.preview_week:
         week = date.fromisoformat(args.preview_week)
