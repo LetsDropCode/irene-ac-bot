@@ -398,7 +398,10 @@ def advance(cur, session, data):
                 )
         selected["revision"] = row["revision"]
         if action == "edit":
-            domain.require_lead(cur, actor, row)
+            if kind == "ADMIN":
+                domain.member(cur, actor, admin=True)
+            else:
+                domain.require_lead(cur, actor, row)
             return details_view(row, selected)
         if action == "rsvp":
             return rsvp_view(row, selected)
@@ -457,6 +460,12 @@ def advance(cur, session, data):
                 f"{k.replace('_', ' ')}: {v}" for k, v in clean.items() if v != ""
             )
         )
+        if kind == "ADMIN":
+            summary = (
+                f"📅 {day} · {'Submit for approval' if selected['submit'] else 'Save draft'}\n\n"
+                + admin_ui.details(clean)
+                + "\n\nExisting approved details stay visible until you approve the changes."
+            )
         return {**view("REVIEW", summary=summary), "selected": selected}
     if screen == "RSVP":
         distance = data.get("distance")
@@ -492,6 +501,7 @@ def advance(cur, session, data):
                 selected["details"],
                 selected["submit"],
                 selected["revision"],
+                admin=kind == "ADMIN",
             )
             summary = (
                 "Details submitted for admin review."

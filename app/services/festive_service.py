@@ -304,11 +304,16 @@ def require_lead(cur, actor, row):
         raise FestiveError("Only this run's lead host can edit its details.")
 
 
-def save_details(cur, actor, day, data, submit=False, revision=None):
+def save_details(cur, actor, day, data, submit=False, revision=None, *, admin=False):
     member(cur, actor)
     row = slot(cur, day)
     check_revision(row, revision)
-    require_lead(cur, actor, row)
+    if admin:
+        member(cur, actor, admin=True)
+        if row["status"] == "OPEN":
+            raise FestiveError("Assign a lead host before editing run details.")
+    else:
+        require_lead(cur, actor, row)
     if row["status"] in {"CANCELLED", "COMPLETED"}:
         raise FestiveError("This run cannot be edited.")
     clean = validate_details(data, complete=submit)

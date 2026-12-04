@@ -199,7 +199,12 @@ def render(sender, actor, state, response):
             "Optional: title, maps_url, route_url, walkers_welcome=yes/no, pace_information, coffee_arrangements=yes/no/TBC.\n"
             "End with save_mode=draft or save_mode=submit. You may also share a location pin.\n"
             + (
-                "Saved values: " + json.dumps(existing, ensure_ascii=False)
+                "Saved values:\n"
+                + (
+                    admin_ui.presenter.details(domain.validate_details(existing))
+                    if is_admin
+                    else json.dumps(existing, ensure_ascii=False)
+                )
                 if existing
                 else ""
             )
