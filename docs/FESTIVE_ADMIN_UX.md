@@ -28,6 +28,14 @@ Choosing a lead host now offers a member-name or member-ID search. Results show 
 
 Confirmations explain the effect of approval, requesting changes, cancelling, reopening, reassignment and completion. **Cancel this run** and **Close menu** are separate choices. Requesting changes explicitly tells the captain to contact the host; it does not falsely claim that a personal message was sent. Completion feedback offers **Next review**, **All dates**, and **Captain desk**. The WEEKLY menu identifies the command to return to the captain desk.
 
+## Edit run details
+
+Choose a date in FESTIVE ADMIN, then **Edit run details**. This is available for today/future runs with an assigned host, including published runs. Open vacancies need a lead host first; cancelled/completed runs cannot be edited.
+
+Send changed fields as `field=value`, one per line (for example `start_time=06:30` and `meeting_point=Main gate`), ending with `save_mode=draft` or `save_mode=submit`. Review and confirm before saving. Existing fields are prefilled and saved details are displayed with readable labels. BACK and CANCEL remain available.
+
+Submitting edits puts them in **Ready for review**. Choose **Approve & publish** separately to make them visible. Previously approved details stay visible until approval. Admin authority is checked again on save, concurrent host changes reject stale saves, and the existing audit records identify the captain who saved/submitted the details. This addition requires no migration or new configuration beyond the current release.
+
 ## Add a festive date
 
 1. Send **FESTIVE ADMIN** and choose **Add a date** (also available in the numbered text fallback).

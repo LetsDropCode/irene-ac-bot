@@ -28,6 +28,7 @@ FIELDS = {
     "longitude": "Longitude",
 }
 ACTIONS = {
+    "edit": ("Edit run details", "Save a draft or submit changes for approval"),
     "APPROVE": ("Approve & publish", "Make these reviewed details visible in RUNS"),
     "CHANGES": ("Request changes", "Return the submitted details to the host's draft"),
     "CANCEL": (
@@ -92,6 +93,13 @@ def options(row):
     status = row["status"]
     future = row["run_date"] >= domain.now().date()
     keys = []
+    if future and status in {
+        "HOST_ASSIGNED",
+        "DETAILS_PENDING",
+        "PENDING_APPROVAL",
+        "PUBLISHED",
+    }:
+        keys.append("edit")
     if (
         future
         and status in {"PENDING_APPROVAL", "PUBLISHED"}

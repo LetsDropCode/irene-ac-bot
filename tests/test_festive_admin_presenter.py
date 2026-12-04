@@ -49,10 +49,10 @@ class CaptainPresenterTests(unittest.TestCase):
             (run(), ["REASSIGN", "CANCEL"]),
             (run("CANCELLED"), ["REOPEN"]),
             (run("COMPLETED"), []),
-            (run("PUBLISHED"), ["CANCEL"]),
+            (run("PUBLISHED"), ["edit", "CANCEL"]),
             (
                 run("PUBLISHED", approval_status="PENDING"),
-                ["APPROVE", "CHANGES", "CANCEL"],
+                ["edit", "APPROVE", "CHANGES", "CANCEL"],
             ),
         ]
         for row, expected in cases:

@@ -302,3 +302,70 @@ class CaptainUXIntegrationTests(unittest.TestCase):
             [b["reply"]["title"] for b in buttons],
             ["Cancel this run", "Back", "Close menu"],
         )
+
+    def test_admin_edits_published_details_then_approves(self):
+        self.published()
+        self.open_run()
+        self.pick("edit")
+        self.send("start_time=06:30\nsave_mode=submit")
+        self.assertEqual(
+            self.call(base.s.calendar)[0]["published"]["start_time"], "06:00"
+        )
+        self.confirm()
+        row = self.call(base.s.calendar, self.admin, admin=True)[0]
+        self.assertEqual(row["draft"]["start_time"], "06:30")
+        self.assertEqual(row["published"]["start_time"], "06:00")
+        self.assertEqual(row["approval_status"], "PENDING")
+        self.open_run()
+        self.pick("APPROVE")
+        self.confirm()
+        self.assertEqual(
+            self.call(base.s.calendar)[0]["published"]["start_time"], "06:30"
+        )
+
+    def test_admin_edit_permissions_and_stale_save(self):
+        self.published()
+        with self.assertRaises(base.s.FestiveError):
+            self.call(
+                base.s.save_details, self.runner, base.DAY, base.DETAILS, admin=True
+            )
+        self.open_run()
+        self.pick("edit")
+        self.send("start_time=06:30\nsave_mode=draft")
+        self.call(
+            base.s.save_details,
+            self.lead,
+            base.DAY,
+            {**base.DETAILS, "start_time": "07:00"},
+        )
+        self.confirm()
+        self.assertIn(
+            "changed", chat.chat_state(self.admin)["response"]["data"]["error"]
+        )
+        row = self.call(base.s.calendar, self.admin, admin=True)[0]
+        self.assertEqual(row["draft"]["start_time"], "07:00")
+        self.assertEqual(row["published"]["start_time"], "06:00")
+
+    def test_admin_edit_cancel_and_revoked_access_do_not_save(self):
+        self.published()
+        self.open_run()
+        self.pick("edit")
+        self.send("start_time=06:30\nsave_mode=draft")
+        self.send("CANCEL")
+        self.assertEqual(
+            self.call(base.s.calendar, self.admin, admin=True)[0]["draft"][
+                "start_time"
+            ],
+            "06:00",
+        )
+        self.open_run()
+        self.pick("edit")
+        self.send("start_time=06:30\nsave_mode=draft")
+        with patch.object(base.s, "ADMIN_NUMBERS", frozenset()):
+            self.confirm()
+        self.assertEqual(
+            self.call(base.s.calendar, self.admin, admin=True)[0]["draft"][
+                "start_time"
+            ],
+            "06:00",
+        )
