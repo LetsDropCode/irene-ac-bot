@@ -369,3 +369,73 @@ class CaptainUXIntegrationTests(unittest.TestCase):
             ],
             "06:00",
         )
+
+    def test_guided_admin_multiple_fields_and_back(self):
+        self.published()
+        self.open_run()
+        self.pick("edit")
+
+        def choose(action):
+            state = chat.chat_state(self.admin)
+            self.send(key=next(k for k in state["shown"] if k.endswith(":" + action)))
+
+        choose("start_time")
+        self.assertIn("06:00", str(self.messages[-1]))
+        self.send("25:99")
+        self.assertIn("HH:MM", str(self.messages[-1]))
+        self.send("06:45")
+        choose("extras")
+        choose("walkers_welcome")
+        choose("no")
+        choose("submit")
+        self.send("BACK")
+        choose("meeting_point")
+        self.send("North gate")
+        choose("submit")
+        self.confirm()
+        row = self.call(base.s.calendar, self.admin, admin=True)[0]
+        self.assertEqual(row["draft"]["meeting_point"], "North gate")
+        self.assertEqual(row["draft"]["start_time"], "06:45")
+        self.assertFalse(row["draft"]["walkers_welcome"])
+        self.assertEqual(row["published"]["start_time"], "06:00")
+        self.assertEqual(row["approval_status"], "PENDING")
+
+    def test_guided_lead_numbered_editor_with_flows_enabled(self):
+        from app.flows import help_flow
+
+        self.actions.resolve_menu_action = help_flow.resolve_menu_action
+        self.published()
+        with patch.dict(
+            os.environ,
+            {
+                "FESTIVE_FLOWS_READY": "true",
+                "FESTIVE_MANAGE_FLOW_ID": "test",
+                "FESTIVE_FLOW_PRIVATE_KEY_PATH": "test",
+            },
+        ):
+            self.send("MY HOSTS", who=1)
+            self.assertEqual(chat.chat_state(self.lead)["screen"], "CHOOSE")
+            self.send("FESTIVE TEXT", who=1)
+            for reply in ("1", "1", "3", "5km, 12km", "8", "1"):
+                self.send(reply, who=1)
+        row = self.call(base.s.calendar, self.admin, admin=True)[0]
+        self.assertEqual(row["draft"]["distances"], ["5km", "12km"])
+        self.assertEqual(row["approval_status"], "DRAFT")
+        self.assertEqual(row["published"]["distances"], ["5km", "10km"])
+
+    def test_guided_editor_rejects_stale_taps_and_cancel_discards(self):
+        self.published()
+        self.open_run()
+        self.pick("edit")
+        old = chat.chat_state(self.admin)["shown"][0]
+        self.send(key=old)
+        self.send("07:15")
+        self.send(key=old)
+        self.assertIn("old", str(self.messages[-1]))
+        self.send("CANCEL")
+        self.assertEqual(
+            self.call(base.s.calendar, self.admin, admin=True)[0]["draft"][
+                "start_time"
+            ],
+            "06:00",
+        )

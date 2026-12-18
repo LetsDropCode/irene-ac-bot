@@ -356,6 +356,15 @@ def advance(cur, session, data):
             if key.startswith("h:")
             else [("rsvp", "Change RSVP"), ("withdraw_rsvp", "Cancel RSVP")]
         )
+        if key.startswith("h:") and (
+            row["status"] in {"CANCELLED", "COMPLETED"}
+            or row["run_date"] < domain.now().date()
+            or not any(
+                h["member_id"] == actor and h["host_role"] == "LEAD"
+                for h in row["hosts"]
+            )
+        ):
+            options = [option for option in options if option[0] != "edit"]
         summary = domain.public_summary(row)
         if kind == "ADMIN":
             return admin_view(row, selected)
@@ -402,6 +411,11 @@ def advance(cur, session, data):
                 domain.member(cur, actor, admin=True)
             else:
                 domain.require_lead(cur, actor, row)
+            if row["run_date"] < domain.now().date() or row["status"] in {
+                "CANCELLED",
+                "COMPLETED",
+            }:
+                raise domain.FestiveError("This run can no longer be edited.")
             return details_view(row, selected)
         if action == "rsvp":
             return rsvp_view(row, selected)
@@ -454,19 +468,16 @@ def advance(cur, session, data):
         selected.update(
             operation="details", details=clean, submit=data.get("save_mode") == "submit"
         )
+        label = "Submit for approval" if selected["submit"] else "Save draft"
         summary = (
-            f"{day} · {'Submit for approval' if selected['submit'] else 'Save draft'}\n"
-            + "\n".join(
-                f"{k.replace('_', ' ')}: {v}" for k, v in clean.items() if v != ""
-            )
+            f"📅 *{admin_ui.day_label(date.fromisoformat(day))}*\n{label}\n\n"
+            + admin_ui.details(clean)
+            + "\n\nExisting approved details stay visible until a captain approves the changes."
         )
-        if kind == "ADMIN":
-            summary = (
-                f"📅 {day} · {'Submit for approval' if selected['submit'] else 'Save draft'}\n\n"
-                + admin_ui.details(clean)
-                + "\n\nExisting approved details stay visible until you approve the changes."
-            )
-        return {**view("REVIEW", summary=summary), "selected": selected}
+        return {
+            **view("REVIEW", summary=summary, confirm_label=label),
+            "selected": selected,
+        }
     if screen == "RSVP":
         distance = data.get("distance")
         if distance not in {o["id"] for o in state["data"]["options"]}:

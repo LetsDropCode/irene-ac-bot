@@ -1,11 +1,10 @@
 """Festive command adapter. Returns None before any DB access when disabled."""
 
-import json
-
 from psycopg2.extras import Json
 
 from app.db import get_cursor
 from app.flows import festive_admin_flow as admin_ui
+from app.flows import festive_editor as editor
 from app.flows import festive_weekly_flow as weekly
 from app.services import festive_flow_service as flows
 from app.services import festive_service as domain
@@ -69,7 +68,7 @@ def menu(sender, actor, state, body, options, page=0):
         shown += [(f"festive:page:{page - 1}", "Previous page", "")]
     if page + 1 < pages:
         shown += [(f"festive:page:{page + 1}", "Next page", "")]
-    if state.get("kind") == "ADMIN" and len(body) > 950:
+    if len(body) > 950:
         say(sender, body)
         body = "🎄 Review the details above, then choose an action."
     state.update(options=options, shown=[r[0] for r in shown], page=page, body=body)
@@ -101,13 +100,36 @@ def menu(sender, actor, state, body, options, page=0):
 
 def callback_revision(state):
     revision = str(state.get("revision", ""))
-    if state.get("kind") == "ADMIN" and state.get("token"):
+    if (state.get("kind") == "ADMIN" or "editing" in state) and state.get("token"):
         return revision + "." + flows.token_hash(state["token"])[:12]
     return revision
 
 
 def render(sender, actor, state, response):
     is_admin = state.get("kind") == "ADMIN"
+    if (
+        state.get("hosting_only")
+        and state.get("kind") == "MANAGE"
+        and response["screen"] == "CHOOSE"
+    ):
+        data = response["data"]
+        options = [o for o in data["options"] if o["id"].startswith("h:")]
+        if not options:
+            state.update(token=None, mode=None, shown=[], screen=None)
+            save_chat(actor, state)
+            say(
+                sender,
+                "You have no hosting dates. Send HOST to volunteer or MY RUNS to manage RSVPs.",
+            )
+            return
+        response = {
+            **response,
+            "data": {
+                **data,
+                "options": options,
+                "summary": "📅 *My hosting dates*\nChoose a run to manage.",
+            },
+        }
     if is_admin and response["screen"] == "CHOOSE":
         response = admin_ui.selection(actor, state, response)
     screen, data = response["screen"], response["data"]
@@ -122,6 +144,8 @@ def render(sender, actor, state, response):
     summary = data.get("summary", "")
     if data.get("error"):
         summary = data["error"] + "\n\n" + summary
+    if screen not in {"DETAILS", "REVIEW"}:
+        editor.reset(state)
     if screen in {"CHOOSE", "ACTION", "RSVP"}:
         options = [
             (
@@ -188,28 +212,7 @@ def render(sender, actor, state, response):
                 ),
             )
     elif screen == "DETAILS":
-        state["shown"] = []
-        save_chat(actor, state)
-        existing = {k: v for k, v in data.items() if k in flows.DETAIL_FIELDS and v}
-        say(
-            sender,
-            summary
-            + "\nSend fields together as name=value, one per line. Only changed fields are needed.\n"
-            "meeting_point=...\nlocation_description=...\nstart_time=06:00\ndistances=5km, 10km\nroute_description=...\nsafety_notes=...\n"
-            "Optional: title, maps_url, route_url, walkers_welcome=yes/no, pace_information, coffee_arrangements=yes/no/TBC.\n"
-            "End with save_mode=draft or save_mode=submit. You may also share a location pin.\n"
-            + (
-                "Saved values:\n"
-                + (
-                    admin_ui.presenter.details(domain.validate_details(existing))
-                    if is_admin
-                    else json.dumps(existing, ensure_ascii=False)
-                )
-                if existing
-                else ""
-            )
-            + "\nBACK / CANCEL",
-        )
+        editor.show(sender, actor, state, data.get("error", ""))
     else:
         state.update(token=None, shown=[])
         save_chat(actor, state)
@@ -268,16 +271,18 @@ def calendar(sender, actor, state, page=0):
     )
 
 
-def start(sender, actor, state, kind, *, add_date=False):
+def start(sender, actor, state, kind, *, add_date=False, guided=False):
+    editor.reset(state)
+    state["hosting_only"] = guided
     token, response = flows.create_session(actor, kind, add_date=add_date)
     state.update(mode="form", token=token, kind=kind, screen=None)
     caps = capabilities(state.get("client", "auto"))
-    if not response["data"].get("options") and kind != "ADMIN":
+    if not response["data"].get("options") and kind != "ADMIN" and not guided:
         state.update(token=None, mode=None)
         save_chat(actor, state)
         say(sender, response["data"]["summary"])
         return
-    if caps["flows"] and caps["flow_ids"].get(kind):
+    if not guided and caps["flows"] and caps["flow_ids"].get(kind):
         save_chat(actor, state)
         transport.send(transport.flow_payload(sender, kind, token))
     else:
@@ -303,6 +308,16 @@ def handle(actions, sender, raw_text, button):
     command = (raw_text or "").strip().upper()
     key = (button or {}).get("id", "")
     recognized = command in COMMANDS or key.startswith("festive:")
+    # Numbered festive replies overlap the main TT menu.
+    if not recognized and command.isdecimal():
+        profile = actions.get_member(sender)
+        if profile:
+            active = chat_state(profile["id"])
+            recognized = bool(
+                active.get("kind") in {"ADMIN", "MANAGE", "HOST"}
+                and active.get("mode") in {"form", "admin_home", "admin_search_results"}
+                and active.get("shown")
+            )
     if not recognized and (
         getattr(actions, "is_help_command", lambda value: value in {"HELP", "MENU"})(
             command
@@ -341,6 +356,8 @@ def handle(actions, sender, raw_text, button):
         weekly_result = weekly.handle(sender, actor, state, command, key, raw_text)
         if weekly_result is not None:
             return weekly_result
+        if editor.handle(sender, actor, state, command, key, raw_text, button):
+            return {"status": "festive"}
         admin_result = admin_ui.handle(sender, actor, state, command, key, raw_text)
         if admin_result is not None:
             return admin_result
@@ -365,7 +382,7 @@ def handle(actions, sender, raw_text, button):
                 "MY HOSTS": "MANAGE",
                 "FESTIVE ADMIN": "ADMIN",
             }.get(command, command)
-            start(sender, actor, state, kind)
+            start(sender, actor, state, kind, guided=command == "MY HOSTS")
         elif key == "festive:completion":
             say(sender, flows.completion(button.get("flow_token"), actor))
             state.update(token=None, mode=None)
@@ -572,6 +589,7 @@ def handle(actions, sender, raw_text, button):
                         for k, v in state["response"]["data"].items()
                         if k in flows.DETAIL_FIELDS
                     }
+                    values.update(state.get("editing", {}))
                     if key == "festive:location":
                         state["pin"] = button["location"]
                         save_chat(actor, state)
@@ -593,6 +611,10 @@ def handle(actions, sender, raw_text, button):
                         for k in ("latitude", "longitude"):
                             if k in pin:
                                 values[k] = pin[k]
+                        if "editing" in state:
+                            state["editing"] = {
+                                k: v for k, v in values.items() if k != "save_mode"
+                            }
                         submit(sender, actor, state, values)
                 else:
                     # TT commands must remain reachable during an interrupted festive form.
