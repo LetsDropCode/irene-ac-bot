@@ -30,9 +30,11 @@ Confirmations explain the effect of approval, requesting changes, cancelling, re
 
 ## Edit run details
 
-Choose a date in FESTIVE ADMIN, then **Edit run details**. This is available for today/future runs with an assigned host, including published runs. Open vacancies need a lead host first; cancelled/completed runs cannot be edited.
+Lead hosts send **MY HOSTS**, choose their date and tap **Edit details**. Captains open **FESTIVE ADMIN**, choose a hosted date and tap **Edit run details**. Both use the same WhatsApp editor. MY RUNS retains the existing management form.
 
-Send changed fields as `field=value`, one per line (for example `start_time=06:30` and `meeting_point=Main gate`), ending with `save_mode=draft` or `save_mode=submit`. Review and confirm before saving. Existing fields are prefilled and saved details are displayed with readable labels. BACK and CANCEL remain available.
+Choose **Start time**, **Meeting point** or **Distances** directly. Meeting details, route and safety, and title, walkers and coffee have their own menus. Each prompt shows the current value. Send just the new value, such as `06:30`, or select a choice. Use **Back** to leave a field unchanged. Changes stay in the chat session until confirmed.
+
+Choose **Review draft** to save privately or **Review & submit** to request approval. Review the full details, go back to make corrections, or confirm. CANCEL discards unsaved edits. FESTIVE TEXT provides a numbered fallback. The previous multi-field shortcut is still available from the editor menu.
 
 Submitting edits puts them in **Ready for review**. Choose **Approve & publish** separately to make them visible. Previously approved details stay visible until approval. Admin authority is checked again on save, concurrent host changes reject stale saves, and the existing audit records identify the captain who saved/submitted the details. This addition requires no migration or new configuration beyond the current release.
 
