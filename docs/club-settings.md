@@ -28,3 +28,5 @@ From SETTINGS select a tool, use the prefilled form or send UPDATE followed by t
 Use RESET in the reason or hours field to restore the regular week. For chat, send UPDATE followed by a date in the relevant week and RESET. Past events and events with entries cannot be changed. To clear a greeting or announcement enter CLEAR in the message field. For announcements choose today as the last day when clearing. Re-enter a previous message or threshold list from history to restore it.
 
 The club_updates table keeps the previous and new values, administrator ID, change time and start date. Run the additive migration before rollout. WHATSAPP_CLUB_UPDATES_FLOW_ID selects the published club_updates.json Flow. With no ID, admins can still use chat. Private achievement notifications retain the opt-in and Meta template requirements.
+
+Set WHATSAPP_CLUB_UPDATES_BLANK_FLOW_ID to the published club_updates_blank.json Flow for empty fields. This variant omits initial values so iOS waits for input. Keep the original Flow configured for existing values. Unsetting the blank variant restores the original editor.

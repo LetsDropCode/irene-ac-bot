@@ -1,0 +1,29 @@
+{
+  "version": "7.3",
+  "screens": [{
+    "id": "UPDATE",
+    "title": "Club Settings",
+    "terminal": true,
+    "success": true,
+    "data": {
+      "heading": {"type":"string","__example__":"Holiday exception"},
+      "help": {"type":"string","__example__":"Choose the new TT date and enter the hours."},
+      "dated": {"type":"boolean","__example__":true},
+      "date_label": {"type":"string","__example__":"TT date"},
+      "today": {"type":"string","__example__":"2026-12-22"},
+      "label": {"type":"string","__example__":"Hours"}
+    },
+    "layout": {"type":"SingleColumnLayout","children":[
+      {"type":"Form","name":"update","children":[
+        {"type":"TextHeading","text":"${data.heading}"},
+        {"type":"TextBody","text":"${data.help}"},
+        {"type":"CalendarPicker","name":"day","label":"${data.date_label}","mode":"single",
+         "min-date":"${data.today}","visible":"${data.dated}","required":"${data.dated}"},
+        {"type":"TextArea","name":"value","label":"${data.label}","max-length":300,"required":true},
+        {"type":"Footer","label":"Review changes","on-click-action":{"name":"complete","payload":{
+          "day":"${form.day}","value":"${form.value}"
+        }}}
+      ]}
+    ]}
+  }]
+}

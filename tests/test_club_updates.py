@@ -70,3 +70,31 @@ class ClubUpdateTests(unittest.TestCase):
             params = send.call_args.args[0]["interactive"]["action"]["parameters"]
             self.assertEqual(params["flow_action_payload"], {"screen":screen["id"], "data":data})
             self.assertEqual(params["flow_token"], "update.example")
+
+    def test_untouched_fields_and_prefilled_editor(self):
+        assets = Path("app/flows/assets")
+        original = json.loads((assets / "club_updates.json").read_text())
+        blank = json.loads((assets / "club_updates_blank.json").read_text())
+        screen = original["screens"][0]
+        data = {k: v["__example__"] for k, v in screen["data"].items()}
+        del screen["data"]["value"]
+        form = screen["layout"]["children"][0]
+        del form["init-values"]
+        self.assertEqual(blank, original)
+        self.assertTrue(next(c for c in form["children"] if c.get("name") == "value")["required"])
+        with patch.object(config, "WHATSAPP_CLUB_UPDATES_FLOW_ID", "123"), patch.object(whatsapp, "_send") as send:
+            for value, alternate, expected in [("", "456", "456"), ("  ", "456", "456"),
+                                               ("1, 5", "456", "123"), ("Hi", "456", "123"), ("", "", "123")]:
+                with self.subTest(value=value, alternate=alternate), patch.object(
+                    config, "WHATSAPP_CLUB_UPDATES_BLANK_FLOW_ID", alternate
+                ):
+                    data["value"] = value
+                    whatsapp.send_club_update_form("2701", "update.example", data, "Club Settings")
+                    params = send.call_args.args[0]["interactive"]["action"]["parameters"]
+                    self.assertEqual(params["flow_id"], expected)
+                    payload = params["flow_action_payload"]["data"]
+                    if expected == "456":
+                        self.assertEqual(set(payload), set(screen["data"]))
+                    else:
+                        self.assertEqual(payload["value"], value)
+                    self.assertEqual(data["value"], value)

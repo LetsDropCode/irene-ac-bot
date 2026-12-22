@@ -945,15 +945,20 @@ def send_club_settings_form(to, token, values, body):
 
 
 def send_club_update_form(to, token, data, body):
-    from app.config import WHATSAPP_CLUB_UPDATES_FLOW_ID
-    if not WHATSAPP_CLUB_UPDATES_FLOW_ID:
+    from app.config import WHATSAPP_CLUB_UPDATES_FLOW_ID, WHATSAPP_CLUB_UPDATES_BLANK_FLOW_ID
+    flow_id = WHATSAPP_CLUB_UPDATES_FLOW_ID
+    # On iOS an explicit empty initial value triggers validation on open.
+    if flow_id and WHATSAPP_CLUB_UPDATES_BLANK_FLOW_ID and not (data.get("value") or "").strip():
+        flow_id = WHATSAPP_CLUB_UPDATES_BLANK_FLOW_ID
+        data = {key: val for key, val in data.items() if key != "value"}
+    if not flow_id:
         return False
     return _send({
         "messaging_product": "whatsapp", "to": to, "type": "interactive",
         "interactive": {
             "type": "flow", "body": {"text": body},
             "action": {"name": "flow", "parameters": {
-                "flow_message_version": "3", "flow_id": WHATSAPP_CLUB_UPDATES_FLOW_ID,
+                "flow_message_version": "3", "flow_id": flow_id,
                 "flow_token": token, "flow_cta": "Open editor", "flow_action": "navigate",
                 "flow_action_payload": {"screen": "UPDATE", "data": data},
             }},
