@@ -8,15 +8,23 @@ from app.flows.admin_workflow_flow import handle_admin_workflow
 def handle_admin_message(actions: ModuleType, sender: str, text: str | None, raw_text: str | None, button: dict | None, menu_action: str | None, admin_sender: bool):
     # ───────── ADMIN ─────────
     if not admin_sender:
+        if (button or {}).get("id", "").startswith(("club_settings", "club_edit", "club_form", "club_apply:",
+                                                   "club_history", "club_restore", "club_cancel:")) or menu_action == "CLUB_SETTINGS":
+            actions.send_text(sender, "Club Settings are for administrators. Send MENU for member tools.")
+            return {"status": "settings_forbidden"}
         return handle_admin_submission(sender, None, raw_text, button, False)
     if admin_sender:
         admin_member = actions.get_member(sender)
+        from app.flows.club_settings import handle
+        settings_result = handle(actions, sender, admin_member, raw_text, button)
+        if settings_result is not None:
+            return settings_result
         if menu_action in {"ADMIN_SYSTEM", "ADMIN_FESTIVE", "ADMIN_TT_CODE"}:
             actions.clear_admin_edit_state_if_needed(admin_member)
             if menu_action == "ADMIN_SYSTEM":
                 from app.whatsapp import send_admin_system_list
                 if not send_admin_system_list(sender):
-                    actions.send_text(sender, "JOBS STATUS · JOBS FAILED · JOBS RETRY · RECOVER TONIGHT · ADMIN")
+                    actions.send_text(sender, "SETTINGS · JOBS STATUS · JOBS FAILED · JOBS RETRY · RECOVER TONIGHT · ADMIN")
                 return {"status": "admin_system"}
             if menu_action == "ADMIN_FESTIVE":
                 from app.flows.festive_flow import handle
@@ -123,11 +131,11 @@ def handle_admin_message(actions: ModuleType, sender: str, text: str | None, raw
             actions.send_text(
                 sender,
                 (
-                    "Send the inclusive date range for past Tuesday leaderboards.\n"
+                    "Send the inclusive date range for past TT leaderboards.\n"
                     "Each TT night will be shown separately.\n\n"
                     "Example: 2026-09-01 to 2026-09-30\n"
                     "You can also use 01/09/2026 to 30/09/2026.\n"
-                    "For one Tuesday, use the same date twice."
+                    "For one TT, use the same date twice."
                 ),
             )
             return {"status": "admin_leaderboard_range_prompt"}

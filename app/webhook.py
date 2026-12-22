@@ -166,11 +166,10 @@ from app.services.privacy_service import (
     withdraw_consent_and_request_erasure,
 )
 
+from app.services import club_settings
+
 router = APIRouter()
 logger = logging.getLogger(__name__)
-
-IRENE_SHOP_URL = "https://store126837536.shop.netcash.co.za/products"
-IRENE_LEAGUE_URL = "https://iac-league-web.onrender.com"
 
 WORKOUT_ENTRY_PROMPT = (
     "🚶 *Workout selected.*\n\n"
@@ -434,14 +433,14 @@ def send_streak_summary(sender: str, member: dict):
 
 def send_irene_shop(sender: str):
     send_club_link(
-        sender, IRENE_SHOP_URL, label="Open Irene Shop",
+        sender, club_settings.link("shop"), label="Open Irene Shop",
         body="🛍️ *The Irene Shop*\nBrowse club gear on our Netcash store.",
     )
 
 
 def send_irene_league_standings(sender: str):
     send_club_link(
-        sender, IRENE_LEAGUE_URL, label="View standings",
+        sender, club_settings.link("league"), label="View standings",
         body="🏆 *Irene League*\nSee the latest league standings.",
     )
 
@@ -833,7 +832,9 @@ def extract_whatsapp_message(payload: dict):
                 if not isinstance(flow_data, dict):
                     flow_data = {}
                 token = str(flow_data.get("flow_token", ""))
-                if token.startswith("member."):
+                if token.startswith("club."):
+                    button = {"id": "club_form", "data": flow_data}
+                elif token.startswith("member."):
                     button = {"id": "member:completion", "data": flow_data}
                 elif token.startswith("festive."):
                     button = {"id": "festive:completion", "flow_token": flow_data.get("flow_token")}

@@ -67,7 +67,15 @@ def get_resumable_submission(member_id: int):
             ORDER BY event_date DESC, created_at DESC
             LIMIT 1
         """, (member_id,))
-        return cur.fetchone()
+        row = cur.fetchone()
+    if row:
+        from datetime import datetime
+        from app.services.submission_gate import SA_TZ, ensure_tt_open
+        now = datetime.now(SA_TZ)
+        if row["event_date"] != now.date() and ensure_tt_open(now)[0]:
+            # A new Monday TT may follow a Sunday TT after a weekday change.
+            return None
+    return row
 
 
 def get_active_submission(member_id: int):
@@ -111,7 +119,7 @@ def get_self_correctable_tt_submission(member_id: int):
 
     The resolver selects only the configured TT event date for today or its
     immediate recovery day. The caller applies ``ensure_tt_open`` to that
-    date, keeping the existing Tuesday-to-Wednesday deadline authoritative.
+    date, keeping the configured next-day deadline authoritative.
     """
     event_date = self_correctable_event_date()
     if not event_date:

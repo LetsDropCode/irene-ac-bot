@@ -17,6 +17,7 @@ from app.migrations.versions import (
     v20261222_member_forms,
     v20261222_message_housekeeping,
     v20261222_whatsapp_identity,
+    v20261222_club_settings,
 )
 
 MIGRATIONS = (
@@ -35,6 +36,7 @@ MIGRATIONS = (
     v20261222_member_forms,
     v20261222_message_housekeeping,
     v20261222_whatsapp_identity,
+    v20261222_club_settings,
 )
 _MIGRATION_LOCK = 733120260106
 

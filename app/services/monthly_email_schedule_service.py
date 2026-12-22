@@ -24,7 +24,8 @@ def _local_now(now=None):
 
 def queue_monthly_attendance_email(now=None):
     now = _local_now(now)
-    if not email_schedule_ready() or not (now.day <= 3 and 14 <= now.hour < 20):
+    from app.services.club_settings import reporting_ready
+    if not email_schedule_ready() or not (now.day <= 3 and 14 <= now.hour < 20) or not reporting_ready(now):
         return {"queued": 0}
     report_date = previous_month_report_date(now.date())
     key = f"monthly-attendance-email:{report_date}"

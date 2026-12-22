@@ -117,3 +117,5 @@ MEMBER_FLOW_IDS = {
     "register": os.getenv("WHATSAPP_REGISTRATION_FLOW_ID", "").strip(),
     "edit": os.getenv("WHATSAPP_PROFILE_FLOW_ID", "").strip(),
 }
+
+WHATSAPP_CLUB_SETTINGS_FLOW_ID = os.getenv("WHATSAPP_CLUB_SETTINGS_FLOW_ID", "").strip()

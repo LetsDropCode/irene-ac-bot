@@ -1,6 +1,6 @@
 # Scheduled Jobs
 
-## Wednesday unfinished-result reminders
+## Next-day unfinished-result reminders
 
 The Railway production function `jobs-runner` calls authenticated
 `POST /jobs/run` every five minutes (`*/5 * * * *`, UTC). Its source is
@@ -9,13 +9,13 @@ reference the `web` service rather than containing copied secrets. Check the
 function's execution logs for `status: ok`, and `/health` for pending or failed
 queue jobs. Railway cron functions must exit after each call.
 
-Each run between **11:00 and 13:00 Africa/Johannesburg on Wednesday** queues
-at most one durable reminder per unfinished Tuesday submission. Delivery
+The [Club Settings](club-settings.md) reminder window defaults to Wednesday 11:00–13:00 in Johannesburg. Each run inside the window queues
+at most one durable reminder per unfinished TT submission. Delivery
 rechecks consent, the member's `REMINDERS ON` setting, the submission's pending
 status, and the deadline. Repeated runs are deduplicated.
 
 If the regular job runner is not scheduled during that window, run this once
-at 11:00 Wednesday instead, then run `POST /jobs/run` to deliver the queue:
+during the configured window instead, then run `POST /jobs/run` to deliver the queue:
 
 ```sh
 venv/bin/python scripts/send_incomplete_submission_reminders.py
@@ -35,15 +35,14 @@ WHATSAPP_MILESTONE_TEMPLATE_NAME=irene_tt_attendance_milestone
 WHATSAPP_TEMPLATE_LANGUAGE=en_GB
 ```
 
-The reminder template body uses one parameter (`{{1}}` = first name). Suggested
-copy: “Hi {{1}}, your Tuesday TT result is unfinished. Complete it before 13:00
-today. Reply RESUME to continue or REMINDERS OFF to stop reminders.” The
-milestone template body uses two parameters (`{{1}}` = total TT check-ins,
+The reminder template uses one parameter for the member's first name. Keep the wording independent of the schedule. The submitted en_GB utility template reads “Hi {{1}}, your Irene AC TT result is unfinished. Reply SUBMIT to finish it. Reply REMINDERS OFF to stop these reminders.”
+
+The milestone template body uses two parameters (`{{1}}` = total TT check-ins,
 `{{2}}` = current weekly streak). Suggested copy: “You have {{1}} TT check-ins
 and a current weekly streak of {{2}}. Reply MILESTONES OFF to stop these
 messages.” Match the configured language to the approved templates. If a
 template is missing or rejected, the durable job fails and is visible in queue
-health; no free-form proactive-message fallback is attempted.
+health. No free-form proactive-message fallback is attempted.
 
 ## Next-day TT leaderboard
 

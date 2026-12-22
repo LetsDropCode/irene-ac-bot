@@ -297,6 +297,7 @@ def send_admin_menu_list(to: str, body="🔐 *Irene AC Admin*") -> bool:
 
 def send_admin_system_list(to):
     return send_admin_workflow_list(to, "⚙️ *System*\nReview the queue or preview a recovery action.", [
+        ("club_settings", "Club Settings", "TT hours, deadlines, reminders and links"),
         ("admin_jobs_status", "Queue status", "Pending, running and failed jobs"),
         ("admin_jobs_failed", "Failed jobs", "Inspect recent failures"),
         ("admin_jobs_retry", "Retry failed", "Preview up to 10 oldest failures"),
@@ -334,7 +335,7 @@ def send_admin_leaderboard_menu_list(to: str) -> bool:
                         {
                             "id": "admin_date_range_leaderboard",
                             "title": "Date range",
-                            "description": "Pull past Tuesday leaderboards.",
+                            "description": "Pull past TT leaderboards.",
                         },
                         {"id": "admin_menu", "title": "Admin home"},
                     ],
@@ -922,3 +923,20 @@ def acknowledge_inbound(message_id, timestamp):
             logger.warning("WhatsApp feedback HTTP %s", response.status_code)
     except Exception:
         logger.warning("WhatsApp feedback unavailable")
+
+
+def send_club_settings_form(to, token, values, body):
+    from app.config import WHATSAPP_CLUB_SETTINGS_FLOW_ID
+    if not WHATSAPP_CLUB_SETTINGS_FLOW_ID:
+        return False
+    return _send({
+        "messaging_product": "whatsapp", "to": to, "type": "interactive",
+        "interactive": {
+            "type": "flow", "body": {"text": body},
+            "action": {"name": "flow", "parameters": {
+                "flow_message_version": "3", "flow_id": WHATSAPP_CLUB_SETTINGS_FLOW_ID,
+                "flow_token": token, "flow_cta": "Edit settings", "flow_action": "navigate",
+                "flow_action_payload": {"screen": "SETTINGS", "data": values},
+            }},
+        },
+    })

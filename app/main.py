@@ -55,7 +55,7 @@ main{{max-width:680px;margin:48px auto;padding:32px;text-align:center;background
 img{{width:116px;height:116px;object-fit:contain}} h1{{margin:12px 0 8px}} p{{color:{BARK};line-height:1.55}}
 .palette{{display:flex;justify-content:center;gap:12px;margin-top:24px}} .swatch{{width:52px;height:52px;border-radius:50%}}
 </style></head><body><main><img src="{LOGO_PATH}" alt="Irene Athletics Club tree logo">
-<h1>Irene AC TT Bot</h1><p>Tuesday time-trial check-ins, results and progress for Irene Athletics Club.</p>
+<h1>Irene AC TT Bot</h1><p>Weekly time-trial check-ins, results and progress for Irene Athletics Club.</p>
 <div class="palette" aria-label="Irene AC colour palette"><i class="swatch" style="background:{TURQUOISE}"></i><i class="swatch" style="background:{LEAF_GREEN}"></i><i class="swatch" style="background:{DEEP_PURPLE}"></i><i class="swatch" style="background:{BARK}"></i></div>
 </main></body></html>"""
 

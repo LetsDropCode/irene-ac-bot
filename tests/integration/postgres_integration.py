@@ -842,6 +842,56 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                 self.assertEqual(row["event_date"], date(2026, 10, 6))
                 self.assertEqual(row["time_text"], "Pyramid walk, 5.54km, 41:35")
 
+    def test_club_settings_flow_chat_concurrency_and_restore(self):
+        from app.services import club_settings as settings
+        from app import whatsapp
+        from datetime import timedelta, datetime
+        admin, other = self._admin_entry_members()
+        a, b = admin["phone"], other["phone"]
+        def run(sender, text=None, key=None):
+            return route_message(webhook, sender, text, {"id": key} if key else None)["status"]
+        with patch.object(config, "ADMIN_NUMBERS", {a,b}), patch.object(webhook, "ADMIN_NUMBERS", {a,b}), \
+                patch.object(whatsapp, "send_club_settings_form") as form, patch.object(webhook, "send_text"), \
+                patch.object(whatsapp, "send_admin_workflow_list"), patch.object(whatsapp, "send_admin_workflow_buttons") as buttons:
+            self.assertEqual(run(a, key="club_settings"), "settings")
+            self.assertEqual(run(a, key="club_edit"), "settings_edit")
+            _, token, old, _ = form.call_args.args
+            new = dict(old, shop=old["shop"]+"/kit", weekday="Thursday", reminder="OFF")
+            payload = {"entry": [{"changes": [{"value": {"messages": [{
+                "id": "settings-response", "from": a, "type": "interactive",
+                "interactive": {"type": "nfm_reply", "nfm_reply": {
+                    "response_json": json.dumps(dict(new, flow_token=token))}},
+            }]}}]}]}
+            _, sender, text, button = webhook.extract_whatsapp_message(payload)
+            self.assertEqual(route_message(webhook, b, text, button)["status"], "settings_stale")
+            self.assertEqual(route_message(webhook, sender, text, button)["status"], "settings_review")
+            yes, no = buttons.call_args.args[2]
+            self.assertEqual(settings.versions(), [])
+            form.return_value = False
+            self.assertEqual(run(b, "SETTINGS EDIT"), "settings_edit")
+            self.assertEqual(run(b, "SET DEADLINE 10:00"), "settings_invalid")
+            self.assertEqual(run(b, "SET CLOSING 21:30"), "settings_review")
+            stale = buttons.call_args.args[2][0][0]
+            self.assertEqual(run(a, key=yes[0]), "settings_saved")
+            self.assertEqual(run(a, key=yes[0]), "settings_stale")
+            self.assertEqual(run(b, key=stale), "settings_stale")
+            self.assertEqual(run(b, "CANCEL"), "settings_cancel")
+            today = datetime.now(settings.TZ).date()
+            self.assertIsNone(settings.scheduled(today))
+            self.assertEqual(settings.scheduled(today + timedelta(days=7)), new)
+            self.assertEqual(settings.link("shop"), new["shop"])
+            self.assertEqual(run(a, "SETTINGS RESTORE"), "settings_review")
+            self.assertEqual(run(a, key=buttons.call_args.args[2][1][0]), "settings_cancel")
+            self.assertEqual(settings.link("shop"), new["shop"])
+            self.assertEqual(run(a, "SETTINGS RESTORE"), "settings_review")
+            self.assertEqual(run(a, key=buttons.call_args.args[2][0][0]), "settings_saved")
+            self.assertEqual(settings.link("shop"), old["shop"])
+            with cursor() as cur:
+                cur.execute("SELECT count(*) AS n FROM club_settings_history")
+                self.assertEqual(cur.fetchone()["n"], 2)
+                cur.execute("SELECT count(*) AS n FROM members WHERE profile_state IS NOT NULL")
+                self.assertEqual(cur.fetchone()["n"], 0)
+
     def test_admin_overview_and_batch_confirmations(self):
         admin, member = self._admin_entry_members()
         sender = admin["phone"]

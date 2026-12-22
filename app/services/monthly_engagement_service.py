@@ -106,9 +106,9 @@ def recap_messages_available():
 
 
 def _recap_window(now):
-    # Wait until last-month Tuesday results can be completed on Wednesday.
+    from app.services.club_settings import reporting_ready
     # Three afternoons allow catch-up after short scheduler outages.
-    return now.day <= 3 and 14 <= now.hour < 20
+    return now.day <= 3 and 14 <= now.hour < 20 and reporting_ready(now)
 
 
 def queue_monthly_recaps(now=None):

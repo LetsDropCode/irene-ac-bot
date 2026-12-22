@@ -12,7 +12,10 @@ def latest_tt_date(now=None):
     if isinstance(now, datetime):
         now = now.replace(tzinfo=SA_TZ) if now.tzinfo is None else now.astimezone(SA_TZ)
         now = now.date()
-    return now - timedelta(days=(now.weekday() - 1) % 7)
+    from app.services.club_settings import event_for_week, versions
+    history = versions()
+    day = event_for_week(now, history)
+    return day if day <= now else event_for_week(now - timedelta(days=7), history)
 
 
 def get_event_summary(event_date=None):

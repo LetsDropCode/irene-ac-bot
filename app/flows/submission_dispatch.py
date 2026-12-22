@@ -95,7 +95,7 @@ def handle_submission_message(actions: ModuleType, sender: str, text: str | None
         return _check_in(actions, sender, member, text)
 
     # Every continuation, including explicit RESUME/SUBMIT, is gated. This
-    # preserves the verified Tuesday submission until Wednesday's deadline.
+    # preserves the original event date through the late window.
     allowed, reason = actions.ensure_tt_open(submission_event_date=submission.get("event_date"))
     if not allowed:
         actions.send_text(sender, reason)

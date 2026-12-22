@@ -1,0 +1,159 @@
+{
+  "version": "7.3",
+  "screens": [
+    {
+      "id": "SETTINGS",
+      "title": "Club Settings",
+      "terminal": true,
+      "success": true,
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "settings",
+            "children": [
+              {
+                "type": "TextBody",
+                "text": "South African time (HH:MM). TT changes start next Monday. Links update on confirmation."
+              },
+              {
+                "type": "Dropdown",
+                "label": "TT day",
+                "name": "weekday",
+                "required": true,
+                "data-source": [
+                  {
+                    "id": "Monday",
+                    "title": "Monday"
+                  },
+                  {
+                    "id": "Tuesday",
+                    "title": "Tuesday"
+                  },
+                  {
+                    "id": "Wednesday",
+                    "title": "Wednesday"
+                  },
+                  {
+                    "id": "Thursday",
+                    "title": "Thursday"
+                  },
+                  {
+                    "id": "Friday",
+                    "title": "Friday"
+                  },
+                  {
+                    "id": "Saturday",
+                    "title": "Saturday"
+                  },
+                  {
+                    "id": "Sunday",
+                    "title": "Sunday"
+                  }
+                ]
+              },
+              {
+                "type": "TextInput",
+                "label": "Open",
+                "name": "opening",
+                "required": true,
+                "max-chars": 5
+              },
+              {
+                "type": "TextInput",
+                "label": "Close",
+                "name": "closing",
+                "required": true,
+                "max-chars": 5
+              },
+              {
+                "type": "TextInput",
+                "label": "Next-day cutoff",
+                "name": "deadline",
+                "required": true,
+                "max-chars": 5
+              },
+              {
+                "type": "TextInput",
+                "label": "Reminder or OFF",
+                "name": "reminder",
+                "required": true,
+                "max-chars": 5
+              },
+              {
+                "type": "TextInput",
+                "label": "Shop URL",
+                "name": "shop",
+                "required": true,
+                "max-chars": 220
+              },
+              {
+                "type": "TextInput",
+                "label": "League URL",
+                "name": "league",
+                "required": true,
+                "max-chars": 220
+              },
+              {
+                "type": "Footer",
+                "label": "Review changes",
+                "on-click-action": {
+                  "name": "complete",
+                  "payload": {
+                    "weekday": "${form.weekday}",
+                    "opening": "${form.opening}",
+                    "closing": "${form.closing}",
+                    "deadline": "${form.deadline}",
+                    "reminder": "${form.reminder}",
+                    "shop": "${form.shop}",
+                    "league": "${form.league}"
+                  }
+                }
+              }
+            ],
+            "init-values": {
+              "weekday": "${data.weekday}",
+              "opening": "${data.opening}",
+              "closing": "${data.closing}",
+              "deadline": "${data.deadline}",
+              "reminder": "${data.reminder}",
+              "shop": "${data.shop}",
+              "league": "${data.league}"
+            }
+          }
+        ]
+      },
+      "data": {
+        "weekday": {
+          "type": "string",
+          "__example__": "Tuesday"
+        },
+        "opening": {
+          "type": "string",
+          "__example__": "17:00"
+        },
+        "closing": {
+          "type": "string",
+          "__example__": "22:00"
+        },
+        "deadline": {
+          "type": "string",
+          "__example__": "13:00"
+        },
+        "reminder": {
+          "type": "string",
+          "__example__": "11:00"
+        },
+        "shop": {
+          "type": "string",
+          "__example__": "https://store126837536.shop.netcash.co.za/products"
+        },
+        "league": {
+          "type": "string",
+          "__example__": "https://iac-league-web.onrender.com"
+        }
+      }
+    }
+  ]
+}

@@ -21,8 +21,9 @@ def require_admin(sender):
 
 def parse_event(value):
     day = date.fromisoformat(value)
-    if day.weekday() != 1 or day > latest_tt_date() or day.year < 2000:
-        raise ValueError("Choose a past or current Tuesday.")
+    from app.services.club_settings import event_for_week
+    if day.year < 2000 or day > latest_tt_date() or day != event_for_week(day):
+        raise ValueError("Choose a past or current TT date.")
     return day
 
 

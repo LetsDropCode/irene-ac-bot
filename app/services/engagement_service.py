@@ -44,30 +44,26 @@ def set_engagement_preference(member_id: int, preference: str, enabled: bool) ->
         return True
 
 
-def _last_tuesday(today: date) -> date:
-    return today - timedelta(days=(today.weekday() - 1) % 7)
-
-
 def calculate_attendance_stats(event_dates, today: date):
     """Calculate TT-only weekly streaks from distinct attendance dates."""
+    from app.services.club_settings import event_for_week, versions, monday
+    history = versions()
     dates = sorted({
         day for value in event_dates
-        if (day := value.date() if isinstance(value, datetime) else value).weekday() == 1
+        if (day := value.date() if isinstance(value, datetime) else value) == event_for_week(day, history)
     })
     longest = 0
     run = 0
     previous = None
     for event_date in dates:
-        run = run + 1 if previous and event_date - previous == timedelta(days=7) else 1
+        run = run + 1 if previous and monday(event_date) - monday(previous) == timedelta(days=7) else 1
         longest = max(longest, run)
         previous = event_date
 
-    last_tuesday = _last_tuesday(today)
-    # A member has until this week's Tuesday check-in to extend their streak.
-    # On Tuesday itself, last week's attendance is still current.
-    current_dates = {last_tuesday}
-    if today.weekday() == 1:
-        current_dates.add(last_tuesday - timedelta(days=7))
+    this_week = event_for_week(today, history)
+    current_dates = {this_week}
+    if today <= this_week:
+        current_dates.add(event_for_week(today - timedelta(days=7), history))
     current = run if dates and dates[-1] in current_dates else 0
     total = len(dates)
     return {

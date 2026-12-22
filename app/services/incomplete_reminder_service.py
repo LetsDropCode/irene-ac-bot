@@ -1,19 +1,22 @@
-"""One Wednesday reminder for consented members with unfinished TT results."""
+"""One next-day reminder for consented members with unfinished TT results."""
 
 from datetime import date, datetime, time, timedelta
 
 from app.db import get_cursor
 from app.services.job_queue_service import JOB_INCOMPLETE_REMINDER, enqueue_job
 from app.services.proactive_template_service import proactive_template_payload
-from app.services.submission_gate import NEXT_DAY_RESULT_DEADLINE, SA_TZ, TT_DAY
+from app.services.submission_gate import NEXT_DAY_RESULT_DEADLINE, SA_TZ, _gate_config
 
 REMINDER_START = time(11, 0)
 
 
 def _reminder_window(now: datetime) -> bool:
+    day = now.date() - timedelta(days=1)
+    plan = _gate_config("TT", day)
+    start = plan.get("reminder", REMINDER_START)
     return (
-        now.weekday() == (TT_DAY + 1) % 7
-        and REMINDER_START <= now.time() < NEXT_DAY_RESULT_DEADLINE
+        day.weekday() == plan["day_of_week"] and start is not None
+        and start <= now.time() < plan.get("deadline", NEXT_DAY_RESULT_DEADLINE)
     )
 
 
@@ -36,7 +39,7 @@ def get_incomplete_submissions(event_date: date):
 
 
 def queue_incomplete_submission_reminders(now: datetime | None = None):
-    """Run Wednesday before 13:00 SAST; dedupe by submission row."""
+    """Run inside the configured SAST window; dedupe by submission row."""
     now = now or datetime.now(SA_TZ)
     now = now.replace(tzinfo=SA_TZ) if now.tzinfo is None else now.astimezone(SA_TZ)
     event_date = now.date() - timedelta(days=1)

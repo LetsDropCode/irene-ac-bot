@@ -24,10 +24,11 @@ def show_event(sender, event_date=None):
     service.require_admin(sender)
     day = event_date or latest_tt_date()
     buttons = []
+    from app.services.club_settings import event_for_week
     if day - timedelta(days=7) >= datetime(2000, 1, 1).date():
-        buttons.append((f"adm_event:{day - timedelta(days=7)}", "Previous TT"))
+        buttons.append((f"adm_event:{event_for_week(day - timedelta(days=7))}", "Previous TT"))
     if day < latest_tt_date():
-        buttons.append((f"adm_event:{day + timedelta(days=7)}", "Next TT"))
+        buttons.append((f"adm_event:{event_for_week(day + timedelta(days=7))}", "Next TT"))
     buttons.append((f"adm_pending:{day}:1", "Outstanding results"))
     if day == datetime.now(SA_TZ).date():
         buttons.append(("admin_tt_code", "TT code"))
