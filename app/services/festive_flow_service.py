@@ -133,7 +133,7 @@ def load_session(cur, token, actor=None):
 
 
 def prepare_edit(token, actor):
-    """Limit the published Host Flow to the authorized run and details screens."""
+    """Limit the published edit Flow to the authorized run and details screens."""
     with get_cursor() as cur:
         session = load_session(cur, token, actor)
         state = session["state"]

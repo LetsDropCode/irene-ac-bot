@@ -88,6 +88,16 @@ OPTIONS_SCHEMA = {
 
 
 def build(kind):
+    if kind == "EDIT":
+        # Meta only permits a root screen as the initial navigation target.
+        flow = build("HOST")
+        flow["screens"] = [
+            s for s in flow["screens"] if s["id"] in {"DETAILS", "REVIEW", "DONE"}
+        ]
+        flow["routing_model"] = {
+            s["id"]: flow["routing_model"][s["id"]] for s in flow["screens"]
+        }
+        return flow
     choose_fields = ["choice"]
     choose = [select("choice", "Choose a date", "${data.options}")]
     choose_schema = {"options": OPTIONS_SCHEMA}
@@ -242,7 +252,7 @@ def build(kind):
 
 
 if __name__ == "__main__":
-    for kind in ("HOST", "JOIN", "MANAGE"):
+    for kind in ("HOST", "JOIN", "MANAGE", "EDIT"):
         (OUT / f"festive_{kind.lower()}.json").write_text(
             json.dumps(build(kind), indent=2) + "\n"
         )

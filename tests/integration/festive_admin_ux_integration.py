@@ -408,7 +408,7 @@ class CaptainUXIntegrationTests(unittest.TestCase):
             self.send("HOST", who=1)
             self.send(key="festive:resume:" + base.DAY, who=1)
         params = self.messages[-1]["interactive"]["action"]["parameters"]
-        self.assertEqual(params["flow_id"], "host-test")
+        self.assertEqual(params["flow_id"], "edit-test")
         self.assertEqual(params["flow_action"], "navigate")
         launch = params["flow_action_payload"]
         self.assertEqual(launch["screen"], "DETAILS")
@@ -427,6 +427,7 @@ class CaptainUXIntegrationTests(unittest.TestCase):
         {
             "FESTIVE_FLOWS_READY": "true",
             "FESTIVE_HOST_FLOW_ID": "host-test",
+            "FESTIVE_EDIT_FLOW_ID": "edit-test",
             "FESTIVE_FLOW_PRIVATE_KEY_PATH": "test",
         },
     )
@@ -452,6 +453,7 @@ class CaptainUXIntegrationTests(unittest.TestCase):
         {
             "FESTIVE_FLOWS_READY": "true",
             "FESTIVE_HOST_FLOW_ID": "host-test",
+            "FESTIVE_EDIT_FLOW_ID": "edit-test",
             "FESTIVE_FLOW_PRIVATE_KEY_PATH": "test",
         },
     )
@@ -496,6 +498,7 @@ class CaptainUXIntegrationTests(unittest.TestCase):
         {
             "FESTIVE_FLOWS_READY": "true",
             "FESTIVE_HOST_FLOW_ID": "host-test",
+            "FESTIVE_EDIT_FLOW_ID": "edit-test",
             "FESTIVE_FLOW_PRIVATE_KEY_PATH": "test",
         },
     )

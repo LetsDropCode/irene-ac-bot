@@ -349,12 +349,12 @@ def open_edit(sender, actor, state, response):
     if (
         response["screen"] != "DETAILS"
         or not caps["flows"]
-        or not caps["flow_ids"].get("HOST")
+        or not caps["flow_ids"].get("EDIT")
     ):
         render(sender, actor, state, response)
         return
     day, fields = flows.prepare_edit(state["token"], actor)
-    payload = transport.flow_payload(sender, "HOST", state["token"])
+    payload = transport.flow_payload(sender, "EDIT", state["token"])
     interactive = payload["interactive"]
     # Open DETAILS directly. Review and confirmation still use data_exchange.
     interactive["action"]["parameters"].update(
