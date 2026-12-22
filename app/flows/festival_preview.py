@@ -1,10 +1,13 @@
-"""Stateless committee rehearsal. Never create a signup, draft or assignment."""
+"""Anonymous practice entries are isolated from official signups."""
 import re
+import secrets
+
+from psycopg2.extras import Json
 
 from app.flows import festival_window
 from app.flows.festival_volunteers import ROLES, SLOTS, selection, summary, instructions
 
-LABEL = "*Committee test · No signup will be saved*"
+LABEL = "*Committee test · Practice roster only*"
 EXPIRED = "Test expired. Send VOLUNTEER TEST to restart."
 
 
@@ -37,10 +40,23 @@ def process(cur, sender, text, button):
 
     if key.startswith("festival27:test:") or (parts and parts[0] in {"YES", "NO"}):
         choice = key.split(":")[2:] if key else parts
-        if len(choice) != 2 or choice[0] not in {"YES", "NO"} or not valid(choice[1]):
+        if len(choice) != 2 or choice[0] not in {"YES", "NO"}:
             return EXPIRED, []
-        result = "Test confirmation succeeded" if choice[0] == "YES" else "Test cancelled"
-        return f"{result}. No registration was saved. Send VOLUNTEER TEST to repeat.", []
+        stamp, _, token = choice[1].lower().rpartition(".")
+        if not valid(stamp) or not re.fullmatch("[a-f0-9]{16}", token):
+            return EXPIRED, []
+        if choice[0] == "NO":
+            cur.execute("""DELETE FROM festival_practice_2027 WHERE token=%s AND confirmed IS NULL
+                           RETURNING member_id""", (token,))
+            return ("Test cancelled." if cur.fetchone() else EXPIRED), []
+        cur.execute("""UPDATE festival_practice_2027 SET confirmed=draft, draft=NULL, token=NULL, expires=NULL
+                       WHERE token=%s AND confirmed IS NULL AND expires>clock_timestamp()
+                       RETURNING member_id""", (token,))
+        row = cur.fetchone()
+        if not row:
+            return EXPIRED, []
+        return (f"{LABEL}\nTest volunteer #{row['member_id']} added. Send VOLUNTEER ADMIN TEST to assign duties.",
+                [("duty27:test:home", "Test roster")])
     try:
         if key == "festival27:form":
             data = button["data"]
@@ -53,5 +69,10 @@ def process(cur, sender, text, button):
         entry = dict(slots=selection(slots, SLOTS), roles=selection(roles, ROLES))
     except ValueError:
         return "Invalid test choices. Send VOLUNTEER TEST to try again.", []
+    token = secrets.token_hex(8)
+    cur.execute("DELETE FROM festival_practice_2027 WHERE confirmed IS NULL AND expires<=now()")
+    cur.execute("""INSERT INTO festival_practice_2027(draft,token,expires)
+                   VALUES (%s,%s,now()+interval '30 minutes')""", (Json(entry), token))
+    stamp += "." + token
     return (f"{LABEL}\n{summary(entry)}\nSend VOLUNTEER TEST YES {stamp} or VOLUNTEER TEST NO {stamp}.",
             [(f"festival27:test:YES:{stamp}", "Confirm test"), (f"festival27:test:NO:{stamp}", "Cancel test")])

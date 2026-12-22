@@ -6,7 +6,10 @@ from psycopg2.extras import RealDictCursor
 
 from app.flows.festival_volunteers import process
 from app.migrations.versions import v20261222_festival_volunteers, v20261222_festival_duties
-from app.flows.festival_admin import screen
+from app.flows.festival_admin import screen, practice_screen
+from app.flows import festival_preview
+from app.migrations.versions import v20261222_festival_practice
+from unittest.mock import patch
 from app.flows.festival_window import manage
 
 
@@ -23,6 +26,7 @@ class FestivalSignup(unittest.TestCase):
         v20261222_festival_volunteers.upgrade(cur)
 
         v20261222_festival_duties.upgrade(cur)
+        v20261222_festival_practice.upgrade(cur)
 
         def send(text="", button=None, mid=1):
             return process(cur, mid, text, button)
@@ -91,6 +95,33 @@ class FestivalSignup(unittest.TestCase):
         change("VOLUNTEER CLOSE")
         self.assertIn("closed", send(button=dict(id=pending[0][0]))[0])
         self.assertIn("Water point", send("MY DUTY")[0])
+        cur.execute("SELECT * FROM festival_volunteers_2027 ORDER BY member_id")
+        before = cur.fetchall()
+        change("VOLUNTEER WINDOW 2027-02-08 08:00 2027-03-21 17:00")
+        with patch.dict(os.environ, FESTIVAL_2027_COMMITTEE="27123456789"):
+            _, choices = festival_preview.process(cur, "27123456789", "VOLUNTEER TEST 1 2", None)
+            confirm = dict(id=choices[0][0])
+            self.assertIn("#4", festival_preview.process(cur, "27123456789", "", confirm)[0])
+            self.assertIn("expired", festival_preview.process(cur, "27123456789", "", confirm)[0])
+
+        def pick(key, label):
+            _, rows = practice_screen(cur, key)
+            for k, _, _ in rows:
+                self.assertTrue(k.startswith("duty27:test:") or k == "festival27:test")
+            return next(k.removeprefix("duty27:test:") for k, title, _ in rows if title == label)
+
+        self.assertIn("4 confirmed", practice_screen(cur, "home")[0])
+        for title in ["Test Alex", "Test volunteer"]:
+            test_view = pick(pick("home", "Unassigned"), title)
+            for role in ["Parking", "Registration", "Remove duty"]:
+                slot = pick(test_view, "Before the race")
+                save = pick(pick(slot, role), "Confirm change")
+                self.assertIn("Only the practice", practice_screen(cur, save)[0])
+                self.assertIn("changed", practice_screen(cur, save)[0])
+        cur.execute("SELECT * FROM festival_volunteers_2027 ORDER BY member_id")
+        self.assertEqual(before, cur.fetchall())
+        change("VOLUNTEER CLOSE")
+        self.assertFalse(practice_screen(cur, save)[1])
         _, buttons = send("VOLUNTEER WITHDRAW")
         send("VOLUNTEER YES " + buttons[0][0].split(":")[-1].upper())
         self.assertIn("No confirmed", send("MY VOLUNTEER")[0])

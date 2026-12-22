@@ -24,7 +24,7 @@ def route_message(actions: ModuleType, sender: str, text: str | None, button: di
         text = raw_text.upper()
     admin_sender = actions.is_admin(sender)
     from app.flows import festival_volunteers
-    if (text in {"VOLUNTEER ADMIN", "VOLUNTEER CLOSE"} or (text or "").startswith("VOLUNTEER WINDOW")
+    if (text in {"VOLUNTEER ADMIN", "VOLUNTEER CLOSE", "VOLUNTEER ADMIN TEST", "VOLUNTEER TEST ADMIN"} or (text or "").startswith("VOLUNTEER WINDOW")
             or ((button or {}).get("id") or "").startswith("duty27:")):
         from app.flows import festival_admin
         return festival_admin.handle(actions, sender, button, text or "")

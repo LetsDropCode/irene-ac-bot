@@ -10,17 +10,19 @@ from app.flows.festival_volunteers import TITLE, ROLES, SLOTS, summary, duty_sum
 
 SOURCE = """FROM festival_volunteers_2027 v JOIN members m ON m.id=v.member_id
             WHERE v.confirmed IS NOT NULL AND m.popia_acknowledged"""
+PRACTICE = "FROM festival_practice_2027 v WHERE v.confirmed IS NOT NULL"
 HOME = ("duty27:home", "Volunteer overview", "Return to counts and filters")
 STALE = ("Signup or duties changed. Reopen the roster before assigning.", [HOME])
 
 
-def overview(cur):
-    cur.execute("SELECT count(*) AS total, count(*) FILTER (WHERE duties='{}') AS waiting " + SOURCE)
+def overview(cur, source):
+    cur.execute("SELECT count(*) AS total, count(*) FILTER (WHERE duties='{}') AS waiting " + source)
     counts = cur.fetchone()
     total, waiting = counts["total"], counts["waiting"]
-    status = window.read(cur)[1]
+    status = "Practice roster" if source == PRACTICE else window.read(cur)[1]
     return f"{status}\n{total} confirmed · {total-waiting} assigned · {waiting} unassigned", [
-        ("festival27:test", "Test volunteer form", "Preview before registration opens. No signup saved."),
+        ("festival27:test", "Test volunteer form", "Add an anonymous practice volunteer."),
+        ("duty27:test:home", "Test admin roster", "Practise assigning duties before registration opens"),
         ("duty27:window", "Registration dates", "Schedule or close signups"),
         ("duty27:all:0", "All volunteers", "Review preferences and duties"),
         ("duty27:waiting:0", "Unassigned", "No duty assigned yet"),
@@ -28,9 +30,9 @@ def overview(cur):
     ]
 
 
-def roster(cur, group, offset):
+def roster(cur, group, offset, source):
     condition = {"all": "", "waiting": " AND duties='{}'", "assigned": " AND duties<>'{}'"}[group]
-    cur.execute("""SELECT member_id, first_name, last_name, duties, confirmed """ + SOURCE +
+    cur.execute("""SELECT member_id, first_name, last_name, duties, confirmed """ + source +
                 condition + " ORDER BY last_name, first_name, member_id LIMIT 8 OFFSET %s", (offset,))
     people = cur.fetchall()
     rows = []
@@ -48,18 +50,19 @@ def roster(cur, group, offset):
     return label + (f" · Page {offset//7+1}" if people else " · No volunteers here."), rows + [HOME]
 
 
-def screen(cur, key):
+def screen(cur, key, *, practice=False):
+    source = PRACTICE if practice else SOURCE
     if key == "home":
-        return overview(cur)
+        return overview(cur, source)
     page = re.fullmatch(r"(all|waiting|assigned):([0-9]{1,8})", key)
     if page:
-        return roster(cur, page[1], int(page[2]))
+        return roster(cur, page[1], int(page[2]), source)
     match = re.fullmatch(r"(view|slot|preview|save):([0-9]{1,10})(?::([0-9]{1,19}):([1-3])(?::([0-7]))?)?", key)
     if not match:
         return STALE
     action, mid, revision, slot_id, role_id = match.groups()
     cur.execute("""SELECT first_name, last_name, phone, confirmed, duties, revision """ +
-                SOURCE + " AND member_id=%s FOR UPDATE OF v", (int(mid),))
+                source + " AND member_id=%s FOR UPDATE OF v", (int(mid),))
     person = cur.fetchone()
     if not person:
         return STALE
@@ -100,10 +103,28 @@ def screen(cur, key):
         duties[slot] = role
     else:
         del duties[slot]
-    cur.execute("""UPDATE festival_volunteers_2027 SET duties=%s,
-                   revision=nextval('festival_revision_2027') WHERE member_id=%s""", (Json(duties), int(mid)))
-    return (f"Updated {name}.\n{duty_summary(duties)}\nThey can send MY DUTY. No message was sent.",
+    if practice:
+        cur.execute("""UPDATE festival_practice_2027 SET duties=%s, revision=revision+1
+                       WHERE member_id=%s""", (Json(duties), int(mid)))
+        note = "Only the practice roster changed."
+    else:
+        cur.execute("""UPDATE festival_volunteers_2027 SET duties=%s,
+                       revision=nextval('festival_revision_2027') WHERE member_id=%s""", (Json(duties), int(mid)))
+        note = "They can send MY DUTY. No message was sent."
+    return (f"Updated {name}.\n{duty_summary(duties)}\n{note}",
             [(back[0], back[1], "Review other time slots"), HOME])
+
+
+def practice_screen(cur, key):
+    _, _, schedule = window.read(cur)
+    if not schedule["opens"] or schedule["instant"] >= schedule["opens"]:
+        return "Practice is only available before scheduled registration opens.", []
+    body, rows = screen(cur, key, practice=True)
+    # Keep every navigation link, including stale replies, in the practice roster.
+    return body, [
+        (item.replace("duty27:", "duty27:test:", 1), title, detail)
+        for item, title, detail in rows if item not in {"duty27:window", "duty27:test:home"}
+    ]
 
 
 def handle(actions, sender, button, text=""):
@@ -111,12 +132,21 @@ def handle(actions, sender, button, text=""):
         actions.send_text(sender, "Only race committee members can manage volunteers. Send MY DUTY for your assignments.")
         return {"status": "festival_admin_denied"}
     key = (button or {}).get("id", "duty27:home").removeprefix("duty27:")
+    practice = key.startswith("test:") or text in {"VOLUNTEER ADMIN TEST", "VOLUNTEER TEST ADMIN"}
     with get_cursor() as cur:
-        if key == "window" or key.startswith("apply:") or text.startswith(("VOLUNTEER WINDOW", "VOLUNTEER CLOSE")):
+        if practice:
+            body, rows = practice_screen(cur, key.removeprefix("test:"))
+        elif key == "window" or key.startswith("apply:") or text.startswith(("VOLUNTEER WINDOW", "VOLUNTEER CLOSE")):
             body, rows = window.manage(cur, key, text)
         else:
             body, rows = screen(cur, key)
+    if practice:
+        body = "*TEST · Practice roster only*\n" + body
     body = TITLE + "\n" + body
+    if not rows:
+        actions.send_text(sender, body)
+        return {"status": "festival_practice_closed"}
     if not whatsapp.send_admin_workflow_list(sender, body, rows, "Volunteer tools"):
-        actions.send_text(sender, body + "\nSend VOLUNTEER ADMIN to reopen the roster.")
+        command = "VOLUNTEER ADMIN TEST" if practice else "VOLUNTEER ADMIN"
+        actions.send_text(sender, body + f"\nSend {command} to reopen the roster.")
     return {"status": "festival_admin"}

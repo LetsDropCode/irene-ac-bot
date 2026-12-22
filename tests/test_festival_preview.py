@@ -32,8 +32,9 @@ class FestivalPreview(unittest.TestCase):
         self.send(button=reply)
         self.assertIn("Route marshal", self.buttons.call_args.args[1])
         yes, no = self.buttons.call_args.args[2]
+        self.window["member_id"] = 4
         self.send(button=dict(id=yes[0]))
-        self.assertIn("No registration was saved", self.actions.send_text.call_args.args[1])
+        self.assertIn("Test volunteer #4", self.buttons.call_args.args[1])
         self.send(button=dict(id=no[0]))
         self.assertIn("cancelled", self.actions.send_text.call_args.args[1])
         self.window["instant"] += timedelta(minutes=30)
@@ -43,8 +44,8 @@ class FestivalPreview(unittest.TestCase):
         self.send(button=dict(id=yes[0]))
         self.assertIn("only available", self.actions.send_text.call_args.args[1])
         for call in self.cur.execute.call_args_list:
-            self.assertTrue(call.args[0].startswith("SELECT opens"))
-        self.db.assert_called_with(False)
+            self.assertNotIn("festival_volunteers_2027", call.args[0])
+        self.db.assert_called_with()
 
     def test_general_admin_denied(self):
         self.actions.is_admin.return_value = True

@@ -59,5 +59,12 @@ pending signup confirmations. Duty lookup and withdrawal remain available.
 Before the scheduled opening, committee numbers can send VOLUNTEER TEST or
 select Test volunteer form from VOLUNTEER ADMIN. Use VOLUNTEER TEST 1,2 3,4
 for the text alternative. All preview steps check committee access and the
-schedule. Confirmation is simulated and does not save a draft or a signup.
+schedule. Confirmation adds an anonymous entry to the shared practice roster.
 Use VOLUNTEER once registration opens to sign up for real.
+
+Send VOLUNTEER ADMIN TEST or select Test admin roster from VOLUNTEER ADMIN.
+The committee can filter the practice list, select a volunteer, choose an available
+slot and confirm a duty change. Test Alex, Test Sam and Test Jo are fictional.
+Test entries are identified by number. Practice edits use festival_practice_2027
+only and never appear in MY DUTY. Test access ends when registration opens.
+The practice table is retained for event cleanup. It contains no member contacts.

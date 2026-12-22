@@ -12,7 +12,8 @@ class FestivalAdmin(unittest.TestCase):
         actions = Mock()
         actions.is_admin.return_value = True
         with patch("app.flows.festival_admin.get_cursor") as db:
-            for text, button in [("volunteer admin", None), ("VOLUNTEER CLOSE", None), (None, {"id": "duty27:save:1:1:1:2"})]:
+            for text, button in [("volunteer admin", None), ("VOLUNTEER CLOSE", None), ("VOLUNTEER ADMIN TEST", None),
+                                 (None, {"id":"duty27:test:save:1:1:1:2"}), (None, {"id": "duty27:save:1:1:1:2"})]:
                 result = route_message(actions, "2712345", text, button)
                 self.assertEqual(result["status"], "festival_admin_denied")
             db.assert_not_called()
