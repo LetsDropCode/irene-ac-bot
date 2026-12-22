@@ -324,8 +324,6 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
                 "correct_runner_time_on_date",
                 "send_admin_pending_actions",
                 "get_user_profile",
-                "has_seen_whats_new",
-                "mark_whats_new_seen",
                 "opt_out_leaderboard",
                 "opt_in_leaderboard",
                 "withdraw_consent_and_request_erasure",
@@ -354,7 +352,6 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
                     stack.enter_context(patch.object(secondary, name, mock))
                 mocks[name] = mock
             mocks["monthly_goal_suffix"].return_value = ""
-            mocks["has_seen_whats_new"].return_value = True
             mocks["register_inbound_message"].return_value = True
             mocks["get_resumable_submission"].return_value = None
             mocks["get_member_self_correction"].return_value = None
@@ -669,7 +666,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(result, {"status": "profile_complete"})
         mocks["complete_onboarding_visibility"].assert_called_once_with(42, True)
-        self.assertIn("stay private", mocks["send_text"].call_args.args[1])
+        mocks["send_onboarding_next_steps"].assert_called_once_with("27999999999", private=True)
 
     async def test_abandoned_visibility_onboarding_resumes_without_submission(self):
         result, mocks, _ = await self.call_webhook(
@@ -771,7 +768,8 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
                 mocks["get_or_create_submission"].assert_not_called()
 
                 if expected_status == "greeting":
-                    self.assertIn("Hi Lindsay", mocks["send_text"].call_args.args[1])
+                    mocks["send_text"].assert_not_called()
+                    mocks["send_main_menu_list"].assert_called_once()
                     if active is None:
                         mocks["ensure_tt_open"].assert_not_called()
                 if expected_status == "await_code":
@@ -936,8 +934,6 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
                 "correct_runner_time_on_date",
                 "send_admin_pending_actions",
                 "get_user_profile",
-                "has_seen_whats_new",
-                "mark_whats_new_seen",
                 "opt_out_leaderboard",
                 "opt_in_leaderboard",
                 "run_due_jobs",
@@ -956,7 +952,6 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
                     stack.enter_context(patch.object(secondary, name, mock))
                 mocks[name] = mock
             mocks["monthly_goal_suffix"].return_value = ""
-            mocks["has_seen_whats_new"].return_value = True
             mocks["register_inbound_message"].return_value = True
             mocks["get_resumable_submission"].return_value = None
             mocks["get_member_self_correction"].return_value = None
@@ -1373,7 +1368,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result, {"status": "recover_tonight", "count": 2})
-        mocks["send_distance_buttons"].assert_called_once_with("2771")
+        mocks["send_distance_buttons"].assert_called_once_with("2771", "")
         self.assertEqual(mocks["send_text"].call_args.args[0], "27722135094")
         self.assertIn("Resent tonight", mocks["send_text"].call_args.args[1])
 
@@ -1851,11 +1846,8 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result, {"status": "code_ok_distance"})
-        mocks["send_text"].assert_called_once_with(
-            "27999999999",
-            "✅ Welcome back, Lindsay! You’re checked in. Let’s capture your TT result.",
-        )
-        mocks["send_distance_buttons"].assert_called_once_with("27999999999")
+        mocks["send_text"].assert_not_called()
+        mocks["send_distance_buttons"].assert_called_once_with("27999999999", "✅ You’re checked in.\n\n")
 
     async def test_returning_walker_code_checks_in_and_prompts_for_workout(self):
         unverified = submission(tt_code_verified=False)
@@ -1872,24 +1864,10 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result, {"status": "code_ok_walk"})
-        self.assertEqual(
-            mocks["send_text"].call_args_list,
-            [
-                (
-                    ("27999999999", "✅ Welcome back, Lindsay! You’re checked in. Let’s capture your TT result."),
-                    {},
-                ),
-                (
-                    (
-                        "27999999999",
-                        "🚶 *Workout selected.*\n\n"
-                        "Type your walk or workout in the message box below, then tap Send.\n"
-                        "Example: 45 min walk",
-                    ),
-                    {},
-                ),
-            ],
-        )
+        mocks["send_text"].assert_called_once()
+        body = mocks["send_text"].call_args.args[1]
+        self.assertIn("You’re checked in", body)
+        self.assertIn("45 min walk", body)
 
     async def test_returning_both_member_code_checks_in_and_prompts_for_activity(self):
         unverified = submission(tt_code_verified=False)
@@ -1906,7 +1884,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result, {"status": "code_ok_both_choice"})
-        mocks["send_both_submission_buttons"].assert_called_once_with("27999999999")
+        mocks["send_both_submission_buttons"].assert_called_once_with("27999999999", "✅ You’re checked in.\n\n")
 
     async def test_valid_code_verifies_fresh_submission_after_clearing_abandoned_attempts(self):
         abandoned = submission(id=101, tt_code_verified=False)
@@ -1926,37 +1904,13 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, {"status": "code_ok_distance"})
         mocks["release_pending_submissions"].assert_called_once_with(42)
         mocks["verify_tt_code"].assert_called_once_with(102, "9793")
-        mocks["send_distance_buttons"].assert_called_once_with("27999999999")
+        mocks["send_distance_buttons"].assert_called_once_with("27999999999", "✅ You’re checked in.\n\n")
 
-    async def test_runner_valid_code_sends_whats_new_once_when_unseen(self):
-        unverified = submission(tt_code_verified=False)
-        verified = submission(tt_code_verified=True)
-
-        result, mocks, _ = await self.call_webhook(
-            text_payload(body="9793"),
-            submission_data=[unverified, verified],
-            is_valid_tt_code=lambda _code: True,
-            verify_tt_code=verified,
-            release_pending_submissions=lambda _member_id: None,
-            mark_attendance=lambda _member_id: None,
-            has_seen_whats_new=False,
-        )
-
-        self.assertEqual(result, {"status": "code_ok_distance"})
-        self.assertEqual(mocks["send_text"].call_count, 2)
-        self.assertEqual(
-            mocks["send_text"].call_args_list[0].args,
-            (
-                "27999999999",
-                "✅ Welcome back, Lindsay! You’re checked in. Let’s capture your TT result.",
-            ),
-        )
-        whats_new = mocks["send_text"].call_args_list[1].args[1]
-        self.assertIn("What’s new", whats_new)
-        self.assertIn("The Irene Shop", whats_new)
-        self.assertIn("Irene League Standings", whats_new)
-        mocks["mark_whats_new_seen"].assert_called_once_with(42, webhook_module.WHATS_NEW_VERSION)
-        mocks["send_distance_buttons"].assert_called_once_with("27999999999")
+    async def test_news_is_available_on_request_outside_checkin(self):
+        result, mocks, _ = await self.call_webhook(text_payload(body="NEWS"))
+        self.assertEqual(result, {"status": "news"})
+        mocks["send_text"].assert_called_once_with("27999999999", webhook_module.WHATS_NEW_MESSAGE)
+        mocks["get_or_create_submission"].assert_not_called()
 
     async def test_menu_submit_shortcut_asks_for_code_when_not_checked_in(self):
         result, mocks, _ = await self.call_webhook(
@@ -2005,6 +1959,25 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(result, {"status": "already_submitted"})
         mocks["get_or_create_submission"].assert_not_called()
+
+    async def test_workout_already_submitted_has_no_fake_distance(self):
+        result, mocks, _ = await self.call_webhook(
+            text_payload(body="SUBMIT"), get_active_submission=None,
+            get_completed_submission_for_current_event=submission(
+                status="COMPLETE", mode="WORKOUT", distance_text=None, time_text="Park walk"),
+        )
+        self.assertEqual(result["status"], "already_submitted")
+        body = mocks["send_text"].call_args.args[1]
+        self.assertIn("Park walk", body)
+        self.assertNotIn("km", body)
+        mocks["get_or_create_submission"].assert_not_called()
+
+    async def test_command_during_name_edit_cannot_be_saved_as_name(self):
+        result, mocks, _ = await self.call_webhook(
+            text_payload(body="EDIT PROFILE"), member_data=member(profile_state="EDIT_NAME"))
+        self.assertEqual(result["status"], "profile_await_name")
+        mocks["save_member_name"].assert_not_called()
+        self.assertIn("CANCEL", mocks["send_text"].call_args.args[1])
 
     async def test_menu_profile_shortcut_opens_profile(self):
         result, mocks, _ = await self.call_webhook(
@@ -2979,10 +2952,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result, {"status": "fallback_help"})
-        mocks["send_text"].assert_called_once_with(
-            "27999999999",
-            "I can help with submitting a result, checking progress, or leaderboards.",
-        )
+        mocks["send_text"].assert_not_called()
         mocks["send_main_menu_list"].assert_called_once_with("27999999999", False, member())
 
     async def test_help_menu_passes_opted_out_member_preference_to_menu(self):

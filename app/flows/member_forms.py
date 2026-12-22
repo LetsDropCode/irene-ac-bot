@@ -86,12 +86,5 @@ def complete(actions, sender, data):
 
 
 def welcome(actions, sender, private):
-    actions.send_text(
-        sender,
-        "✅ Your TT profile is complete. "
-        + ("Your results will stay private." if private else "Your results can appear on public leaderboards.")
-        + "\n\nAt TT, send the event code to check in, then record and confirm your result. "
-        "Your profile stays with you across seasons. Type HOW TT WORKS for a quick guide.",
-    )
-    actions.send_onboarding_next_steps(sender)
+    actions.send_onboarding_next_steps(sender, private=private)
     return {"status": "profile_complete"}

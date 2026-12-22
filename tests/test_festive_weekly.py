@@ -315,6 +315,7 @@ class WeeklyContractTests(unittest.TestCase):
             ),
             patch("app.services.festive_notifications.schedule"),
             patch.object(w, "schedule", side_effect=RuntimeError("offline")),
+            patch.object(main, "maintain_messages", side_effect=RuntimeError("offline")),
             patch.object(main, "run_due_jobs", return_value=1) as runner,
             self.assertLogs("app.main", level="ERROR"),
         ):

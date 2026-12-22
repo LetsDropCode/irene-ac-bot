@@ -172,7 +172,9 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
         )
         return {"status": "popia"}
 
-    actions.send_season_welcome_once(sender, member)
+    if menu_action == "NEWS":
+        actions.send_text(sender, actions.WHATS_NEW_MESSAGE)
+        return {"status": "news"}
 
     if menu_action == "MY_STREAK":
         actions.send_streak_summary(sender, member)
@@ -240,8 +242,8 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
             return {"status": "profile_edit_type"}
 
     if profile_state == "EDIT_NAME":
-        if not raw_text or len(raw_text.split()) < 2:
-            actions.send_text(sender, "Please send both your first and last name, e.g. Lindsay Bull.")
+        if menu_action or not raw_text or len(raw_text.split()) < 2:
+            actions.send_text(sender, "Send your first and last name, e.g. Lindsay Bull, or CANCEL to stop editing.")
             return {"status": "profile_await_name"}
 
         parts = raw_text.split()
@@ -274,7 +276,6 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
             return {"status": "onboarding_bad_type"}
 
         actions.save_onboarding_participation_and_advance(member["id"], ptype)
-        actions.send_text(sender, "✅ Participation saved. *Step 3 of 3 — Your sharing choice*")
         actions.send_leaderboard_visibility_buttons(sender)
         return {"status": "onboarding_await_visibility"}
 
@@ -301,8 +302,13 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
         return season_result
 
     if menu_action in {"PROFILE", "EDIT_PROFILE"}:
-        actions.send_user_profile(sender, member)
-        member_forms.offer(sender, "edit")
+        if menu_action == "EDIT_PROFILE":
+            actions.send_profile_buttons(
+                sender, "Change your name or activity here. For sharing options, send PRIVACY."
+            )
+            member_forms.offer(sender, "edit")
+        else:
+            actions.send_user_profile(sender, member)
         return {"status": "profile"}
 
     if menu_action == "PROGRESS":
@@ -347,8 +353,7 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
         parts = raw_text.split()
         actions.save_onboarding_name_and_advance(member["id"], parts[0], " ".join(parts[1:]))
 
-        actions.send_text(sender, "✅ Name saved. *Step 2 of 3 — How you take part*\nChoose Runner, Walker or Both. You can change this later.")
-        actions.send_participation_buttons(sender)
+        actions.send_participation_buttons(sender, onboarding=True)
         return {"status": "profile_done"}
 
     # Older profiles may have a saved name but no participation type. Completing
@@ -364,7 +369,6 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
             return {"status": "onboarding_bad_type"}
 
         actions.save_onboarding_participation_and_advance(member["id"], ptype)
-        actions.send_text(sender, "✅ Participation saved. *Step 3 of 3 — Your sharing choice*")
         actions.send_leaderboard_visibility_buttons(sender)
         return {"status": "onboarding_await_visibility"}
 

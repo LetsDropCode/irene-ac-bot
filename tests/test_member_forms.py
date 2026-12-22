@@ -35,7 +35,8 @@ class MemberForms(unittest.TestCase):
             actions.send_text.assert_called_once()
             member = dict(id=1, popia_acknowledged=True, first_name="Lee", last_name="Day")
             handle_member_message(actions, "123", "EDIT PROFILE", "edit profile", None, "EDIT_PROFILE", member)
-            actions.send_user_profile.assert_called_once_with("123", member)
+            actions.send_profile_buttons.assert_called_once()
+            actions.send_user_profile.assert_not_called()
 
     def test_completion_bypasses_other_dispatchers(self):
         actions = Mock()
@@ -47,7 +48,7 @@ class MemberForms(unittest.TestCase):
         with patch.object(forms, "save", return_value="register") as save:
             self.assertEqual(route_message(actions, sender, text, button)["status"], "profile_complete")
             save.assert_called_once_with("123", data)
-            actions.send_onboarding_next_steps.assert_called_once_with("123")
+            actions.send_onboarding_next_steps.assert_called_once_with("123", private=True)
             actions.is_admin.assert_not_called()
 
     def test_invalid_fields_do_not_reach_db(self):

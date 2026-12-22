@@ -112,7 +112,7 @@ class OnboardingTests(unittest.TestCase):
                 self.member(profile_state="ONBOARDING_LEADERBOARD", participation_type="WALKER"))
             self.assertEqual(result["status"], "profile_complete")
             actions.complete_onboarding_visibility.assert_called_once_with(42, private)
-            actions.send_onboarding_next_steps.assert_called_once_with("2771")
+            actions.send_onboarding_next_steps.assert_called_once_with("2771", private=private)
             actions.get_or_create_submission.assert_not_called()
 
     def test_returning_member_keeps_profile_when_renewing_consent(self):

@@ -1,6 +1,9 @@
 HELP_COMMANDS = {"HELP", "MENU", "START", "\\HELP", "/HELP", "?"}
 
 MENU_ACTIONS = {
+    "NEWS": "NEWS",
+    "WHATS NEW": "NEWS",
+    "WHAT'S NEW": "NEWS",
     "1": "SUBMIT",
     "SUBMIT": "SUBMIT",
     "SUBMIT TT": "SUBMIT",
@@ -212,7 +215,7 @@ def format_help_menu(admin: bool = False) -> str:
         "8 - Stop leaderboard sharing\n"
         "9 - Start leaderboard sharing\n\n"
         "Seasons: MY SEASON, MY HISTORY, MY PBS, SEASON LEADERBOARD\n"
-        "Getting started: HOW TT WORKS\n"
+        "Getting started: HOW TT WORKS · NEWS · EDIT PROFILE\n"
         "Privacy: PRIVACY, MY DATA, DELETE MY DATA\n"
         "Extras: MY STREAK, REMINDERS ON/OFF, MILESTONES ON/OFF\n\n"
         "Tip: you can send HELP anytime."

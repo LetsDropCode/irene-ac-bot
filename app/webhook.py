@@ -15,7 +15,6 @@ from app.config import (
     PUBLIC_BASE_URL,
     WHATSAPP_APP_SECRET,
     WHATS_NEW_MESSAGE,
-    WHATS_NEW_VERSION,
     is_deployed_environment,
 )
 from app.branding import BRAND_NAME, LOGO_PATH, TAGLINE
@@ -84,8 +83,6 @@ from app.services.member_service import (
     opt_in_leaderboard,
     set_leaderboard_visibility,
     complete_onboarding_visibility,
-    has_seen_whats_new,
-    mark_whats_new_seen,
     mark_season_seen,
 )
 
@@ -213,8 +210,6 @@ def send_help_menu(sender: str, admin: bool = False, member: dict | None = None)
 
 
 def send_member_greeting(sender: str, member: dict):
-    first_name = member.get("first_name") or "there"
-    send_text(sender, f"Hi {first_name} 👋 {TAGLINE}. What would you like to do?")
     send_help_menu(sender, is_admin(sender), member)
 
 
@@ -395,7 +390,11 @@ def recover_tonight(sender: str):
 
 def send_user_profile(sender: str, member: dict):
     data = get_user_profile(member["id"])
-    send_profile_buttons(sender, format_profile(member, data))
+    body = format_profile(member, data)
+    if len(body.encode("utf-16-le")) > 2048:
+        send_text(sender, body)
+        body = "Edit your profile or return to the menu."
+    send_profile_buttons(sender, body, overview=True)
 
 
 def send_user_progress(sender: str, member: dict):
@@ -497,9 +496,9 @@ def send_tt_introduction(sender: str):
               "Optional attendance celebrations: MILESTONES ON.")
 
 
-def send_onboarding_next_steps(sender: str):
+def send_onboarding_next_steps(sender: str, *, private: bool):
     allowed, _ = ensure_tt_open()
-    send_onboarding_actions(sender, checkin_available=allowed)
+    send_onboarding_actions(sender, checkin_available=allowed, private=private)
 
 
 def send_streak_summary(sender: str, member: dict):
@@ -546,29 +545,28 @@ def send_my_ranking(sender: str, member: dict):
     send_text(sender, format_member_rankings(member, rows))
 
 
-def send_submission_prompt(sender: str, participation_type: str):
+def send_submission_prompt(sender: str, participation_type: str, intro: str = ""):
     if participation_type == "WALKER":
-        send_text(sender, WORKOUT_ENTRY_PROMPT)
+        send_text(sender, intro + WORKOUT_ENTRY_PROMPT)
         return "walk"
 
     if participation_type == "BOTH":
-        send_both_submission_buttons(sender)
+        send_both_submission_buttons(sender, intro)
         return "both_choice"
 
-    send_distance_buttons(sender)
+    send_distance_buttons(sender, intro)
     return "distance"
+
+
+def send_completed_result(sender, submission):
+    value = _format_self_correction_value(submission.get("distance_text"), submission.get("time_text"))
+    send_text(sender, f"✅ TT already submitted\n{value}\n\n"
+              "Send FIX RESULT while submissions are open, or MENU to go back.")
 
 
 def resume_submission(sender: str, member: dict, submission: dict):
     if submission["status"] == "COMPLETE":
-        send_text(
-            sender,
-            (
-                "You’ve already submitted today’s TT.\n\n"
-                f"{submission['distance_text']}km — {submission['time_text']}\n\n"
-                "Type FIX RESULT to change it, or MENU to go back."
-            ),
-        )
+        send_completed_result(sender, submission)
         return "complete"
 
     if not submission.get("tt_code_verified"):
@@ -693,15 +691,6 @@ def start_fix_result(sender: str, member: dict, submission: dict):
         return None
     prompt_member_self_correction(sender, correction)
     return correction
-
-
-def send_whats_new_once(sender: str, member: dict):
-    if has_seen_whats_new(member, WHATS_NEW_VERSION):
-        return False
-
-    send_text(sender, WHATS_NEW_MESSAGE)
-    mark_whats_new_seen(member["id"], WHATS_NEW_VERSION)
-    return True
 
 
 def prompt_for_pending_submission(sender: str, member: dict, submission: dict):
@@ -889,7 +878,7 @@ def send_post_confirm_messages(
         lines.extend(["", "Your first TT is in the books! Find it anytime in MY HISTORY. "
                       "MY SEASON tracks this year; MY PBS keeps your all-time bests. "
                       "Optional unfinished-result reminders: REMINDERS ON."])
-    lines.extend(["", "Type MENU for more options, MY SEASON for this year, or MY HISTORY for past results."])
+    lines.extend(["", "MENU for options · FIX RESULT to correct this TT while open."])
     if send_text(sender, "\n".join(lines)) is False:
         raise RuntimeError("WhatsApp post-confirm reply was not accepted")
 

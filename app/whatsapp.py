@@ -75,6 +75,11 @@ def _format_confirmation_body(distance: str, time: str) -> str:
 # ─────────────────────────────────────────────
 def _send(payload: Dict[str, Any]) -> bool:
     state = _inbound_delivery.get()
+    # Only collapse repeated navigation within one webhook. A fresh MENU
+    # command (even a second later) must always work.
+    is_menu = payload.get("interactive", {}).get("type") == "list"
+    if state and is_menu and state.get("last_menu") == payload:
+        return True
     # Every outbound path, including CLI campaigns and generated follow-ups,
     # first persists a queue row. Context adds a stable key where available.
     sequence = state["sequence"] if state else None
@@ -90,6 +95,7 @@ def _send(payload: Dict[str, Any]) -> bool:
     if job_id is None:
         raise RuntimeError("Could not queue WhatsApp reply")
     if state:
+        state["last_menu"] = payload if is_menu else None
         state["sequence"] = sequence + 1
         state["job_ids"].append(job_id)
     return True
@@ -178,6 +184,8 @@ def send_image(to: str, image_url: str, caption: str | None = None) -> bool:
 # ─────────────────────────────────────────────
 def send_main_menu_list(to: str, admin: bool = False, member: dict | None = None) -> bool:
     """Send the member menu using the already-loaded sharing preference."""
+    name = (member or {}).get("first_name")
+    greeting = f"Hi {name[:60]} 👋 " if name and name != "Unknown" else ""
     rows = [
         {
             "id": "menu_submit",
@@ -250,8 +258,8 @@ def send_main_menu_list(to: str, admin: bool = False, member: dict | None = None
         "interactive": {
             "type": "list",
             "header": {"type": "text", "text": f"🌳 {SHORT_BRAND_NAME}"},
-            "body": {"text": f"{TAGLINE}. What would you like to do?"},
-            "footer": {"text": "Type HELP anytime."},
+            "body": {"text": f"{greeting}{TAGLINE}. What would you like to do?"},
+            "footer": {"text": "Send NEWS for updates or HELP for the menu."},
             "action": {
                 "button": "Open menu",
                 "sections": [
@@ -587,14 +595,14 @@ def send_leaderboard_menu_list(to: str) -> bool:
 # ─────────────────────────────────────────────
 # PARTICIPATION BUTTONS (RUNNER / WALKER / BOTH)
 # ─────────────────────────────────────────────
-def send_participation_buttons(to: str):
+def send_participation_buttons(to: str, onboarding=False):
     payload = {
         "messaging_product": "whatsapp",
         "to": to,
         "type": "interactive",
         "interactive": {
             "type": "button",
-            "body": {"text": "How do you usually participate? Tap a button or type Runner, Walker or Both."},
+            "body": {"text": ("*Step 2 of 3*\n" if onboarding else "") + "How do you usually participate? Tap a button or type Runner, Walker or Both."},
             "action": {
                 "buttons": [
                     {"type": "reply", "reply": {"id": "RUNNER", "title": "🏃 Runner"}},
@@ -617,7 +625,7 @@ def send_leaderboard_visibility_buttons(to: str):
             "type": "button",
             "body": {
                 "text": (
-                    "Would you like your name and TT results to appear on "
+                    "*Step 3 of 3*\nWould you like your name and TT results to appear on "
                     "Irene AC public leaderboards?\n\n"
                     "This is separate from storing your TT profile and results. "
                     "Tap a button or type PUBLIC or PRIVATE. You can change this later."
@@ -643,7 +651,9 @@ def send_leaderboard_visibility_buttons(to: str):
 # ─────────────────────────────────────────────
 # PROFILE ACTION BUTTONS
 # ─────────────────────────────────────────────
-def send_profile_buttons(to: str, body: str):
+def send_profile_buttons(to: str, body: str, *, overview=False):
+    options = ([("menu_edit_profile", "Edit profile"), ("menu_progress", "My progress")]
+               if overview else [("edit_name", "Edit name"), ("edit_type", "Change type")])
     payload = {
         "messaging_product": "whatsapp",
         "to": to,
@@ -653,9 +663,8 @@ def send_profile_buttons(to: str, body: str):
             "body": {"text": body},
             "action": {
                 "buttons": [
-                    {"type": "reply", "reply": {"id": "edit_name", "title": "Edit name"}},
-                    {"type": "reply", "reply": {"id": "edit_type", "title": "Change type"}},
-                    {"type": "reply", "reply": {"id": "back_menu", "title": "Menu"}},
+                    {"type": "reply", "reply": {"id": key, "title": title}}
+                    for key, title in [*options, ("back_menu", "Menu")]
                 ]
             },
         },
@@ -666,7 +675,7 @@ def send_profile_buttons(to: str, body: str):
 # ─────────────────────────────────────────────
 # DISTANCE BUTTONS (4 / 6 / 8 km)
 # ─────────────────────────────────────────────
-def send_distance_buttons(to: str) -> None:
+def send_distance_buttons(to: str, intro: str = "") -> None:
     payload = {
         "messaging_product": "whatsapp",
         "to": to,
@@ -674,7 +683,7 @@ def send_distance_buttons(to: str) -> None:
         "interactive": {
             "type": "button",
             "body": {
-                "text": "Select your TT distance:"
+                "text": intro + "Select your TT distance:"
             },
             "action": {
                 "buttons": [
@@ -709,7 +718,7 @@ def send_distance_buttons(to: str) -> None:
 # ─────────────────────────────────────────────
 # BOTH MEMBER SUBMISSION TYPE BUTTONS
 # ─────────────────────────────────────────────
-def send_both_submission_buttons(to: str) -> None:
+def send_both_submission_buttons(to: str, intro: str = "") -> None:
     payload = {
         "messaging_product": "whatsapp",
         "to": to,
@@ -717,7 +726,7 @@ def send_both_submission_buttons(to: str) -> None:
         "interactive": {
             "type": "button",
             "body": {
-                "text": "What would you like to submit?"
+                "text": intro + "What would you like to submit?"
             },
             "action": {
                 "buttons": [
@@ -820,7 +829,8 @@ def send_self_correction_confirm_buttons(to: str, body: str) -> None:
     _send(payload)
 
 
-def send_onboarding_actions(to: str, checkin_available: bool = False):
+def send_onboarding_actions(to: str, checkin_available: bool = False, *, private: bool = True):
+    visibility = "Your results will stay private." if private else "Your results can appear on public leaderboards."
     buttons = [
         {"type": "reply", "reply": {"id": "menu_how_tt_works", "title": "How TT works"}},
         {"type": "reply", "reply": {"id": "menu_profile", "title": "My profile"}},
@@ -830,8 +840,9 @@ def send_onboarding_actions(to: str, checkin_available: bool = False):
     return _send({
         "messaging_product": "whatsapp", "to": to, "type": "interactive",
         "interactive": {"type": "button", "body": {"text":
-            "Ready for your first TT? Choose a next step. Optional unfinished-result reminders: "
-            "REMINDERS ON. Attendance celebrations: MILESTONES ON. Both start off."},
+            f"✅ Your TT profile is complete. {visibility}\n\n"
+            "At TT, send the event code to check in, then record and confirm your result. "
+            "Manage optional reminders and milestones in My profile."},
             "action": {"buttons": buttons}},
     })
 
@@ -860,7 +871,7 @@ def send_member_form(to, flow_id, token, data):
         "messaging_product": "whatsapp", "to": to, "type": "interactive",
         "interactive": {
             "type": "flow",
-            "body": {"text": "Use this form within 30 minutes or continue in chat above."},
+            "body": {"text": f"{label} within 30 minutes or use the chat options."},
             "action": {"name": "flow", "parameters": {
                 "flow_message_version": "3", "flow_id": flow_id, "flow_token": token,
                 "flow_cta": label, "flow_action": "navigate", "flow_action_payload": screen,

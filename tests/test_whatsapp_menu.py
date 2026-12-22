@@ -5,6 +5,34 @@ from app import whatsapp
 
 
 class WhatsAppMenuTests(unittest.TestCase):
+    def test_repeated_menu_only_collapses_inside_same_reply(self):
+        with patch("app.services.job_queue_service.enqueue_whatsapp_send", side_effect=[11, 12]) as enqueue:
+            for message_id in ("first", "second"):
+                with whatsapp.queue_inbound_replies(message_id) as jobs:
+                    for _ in range(2):
+                        whatsapp.send_main_menu_list("2771", member={"first_name": "Sam"})
+                    self.assertEqual(len(jobs), 1)
+        self.assertEqual(enqueue.call_count, 2)
+        menu = enqueue.call_args.args[0]["interactive"]
+        self.assertIn("Hi Sam", menu["body"]["text"])
+        self.assertIn("NEWS", menu["footer"]["text"])
+
+    def test_profile_overview_exposes_edit_progress_and_menu(self):
+        with patch.object(whatsapp, "_send") as send:
+            whatsapp.send_profile_buttons("2771", "Profile", overview=True)
+        buttons = send.call_args.args[0]["interactive"]["action"]["buttons"]
+        self.assertEqual([b["reply"]["id"] for b in buttons],
+                         ["menu_edit_profile", "menu_progress", "back_menu"])
+
+    def test_onboarding_confirmation_includes_sharing_choice_and_next_step(self):
+        for private, phrase in [(True, "stay private"), (False, "public leaderboards")]:
+            with patch.object(whatsapp, "_send") as send:
+                whatsapp.send_onboarding_actions("2771", private=private)
+            send.assert_called_once()
+            body = send.call_args.args[0]["interactive"]["body"]["text"]
+            self.assertIn(phrase, body)
+            self.assertIn("event code", body)
+
     def test_admin_calendar_uses_published_flow_and_current_sa_date(self):
         from datetime import datetime
         from zoneinfo import ZoneInfo

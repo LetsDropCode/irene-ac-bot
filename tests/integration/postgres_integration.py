@@ -111,6 +111,52 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
             )
             return cur.fetchone()
 
+    def test_message_retention_preserves_members_results_achievements_and_retries(self):
+        from app.services.message_housekeeping import run_daily
+        from app.services.idempotency_service import register_inbound_message
+
+        member = self._insert_member("270000111", milestones_opt_in=True, popia_acknowledged=True,
+                                     profile_state="ONBOARDING_PARTICIPATION")
+        result = self._insert_submission(member["id"])
+        with cursor() as cur:
+            cur.execute("INSERT INTO attendance(member_id,event,event_date) VALUES (%s,'TT',CURRENT_DATE) RETURNING *",
+                        (member["id"],))
+            attendance = cur.fetchone()
+            cur.execute("""
+                UPDATE members SET member_form_token='expired', member_form_expires=now()-interval '1 day';
+                INSERT INTO inbound_whatsapp_messages(message_id,sender,status,processed_at)
+                VALUES ('old','270000111','PROCESSED',now()-interval '31 days'),
+                       ('new','270000111','PROCESSED',now()), ('active','270000111','RECEIVED',NULL);
+                INSERT INTO job_queue(job_type,status,dedupe_key,payload,updated_at)
+                SELECT kind, state, key, '{"test":true}'::jsonb, now()-age*interval '1 day'
+                FROM (VALUES
+                    ('whatsapp_send','DONE','outbound:old',31),
+                    ('whatsapp_send','DONE','outbound:week',8),
+                    ('whatsapp_send','DONE','outbound:new',6),
+                    ('whatsapp_send','DONE','leaderboard:old',90),
+                    ('whatsapp_send','PENDING','outbound:pending',100),
+                    ('whatsapp_send','RUNNING','outbound:running',100),
+                    ('whatsapp_send','FAILED','outbound:retry',59),
+                    ('whatsapp_send','FAILED','outbound:expired',61),
+                    ('attendance_milestone','DONE','milestone',365),
+                    ('post_confirm_messages','PENDING','followup',365)
+                ) AS jobs(kind,state,key,age)
+            """)
+        self.assertEqual(run_daily(), dict(expired_sends=2, redacted_sends=2, unlinked_inbound=1, expired_forms=1))
+        self.assertIsNone(run_daily())
+        self.assertFalse(register_inbound_message("old", member["phone"]))
+        with cursor() as cur:
+            for table, expected in (("members", member), ("submissions", result), ("attendance", attendance)):
+                cur.execute(f"SELECT * FROM {table}")
+                self.assertEqual(cur.fetchall(), [expected])
+            cur.execute("SELECT dedupe_key, payload FROM job_queue")
+            payloads = {r["dedupe_key"]:r["payload"] for r in cur.fetchall()}
+            self.assertEqual({k for k,v in payloads.items() if not v}, {"outbound:week","leaderboard:old"})
+            self.assertEqual({k for k,v in payloads.items() if v == {"test": True}},
+                             {"outbound:new","outbound:pending","outbound:running","outbound:retry","milestone","followup"})
+            cur.execute("SELECT message_id FROM inbound_whatsapp_messages WHERE sender IS NOT NULL")
+            self.assertEqual({r["message_id"] for r in cur.fetchall()}, {"new", "active"})
+
     def test_clean_database_migration_creates_schema_constraints_indexes_and_events(self):
         with cursor() as cur:
             cur.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
@@ -396,7 +442,7 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                         webhook, "send_text"
                     ) as text_reply, patch.object(webhook, "send_distance_buttons") as distances, patch.object(
                         webhook, "send_both_submission_buttons"
-                    ) as choices, patch.object(webhook, "send_whats_new_once"):
+                    ) as choices:
                         if via_menu:
                             result = handle_submission_message(webhook, member["phone"], None, None, None, "SUBMIT", member)
                             self.assertEqual(result, {"status": "await_code"})
@@ -406,16 +452,19 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
 
                         result = handle_submission_message(webhook, member["phone"], "5444", "5444", None, None, member)
                         self.assertEqual(result, {"status": f"code_ok_{expected_status}"})
-                        self.assertIn("You’re checked in", text_reply.call_args_list[0].args[1])
+                        prompt = {"send_text": text_reply, "send_distance_buttons": distances,
+                                  "send_both_submission_buttons": choices}[expected_prompt]
+                        prompt.assert_called_once()
+                        self.assertIn("You’re checked in", prompt.call_args.args[1])
                         if expected_prompt == "send_text":
                             self.assertIn("Workout selected", text_reply.call_args_list[-1].args[1])
                             distances.assert_not_called()
                             choices.assert_not_called()
                         elif expected_prompt == "send_distance_buttons":
-                            distances.assert_called_once_with(member["phone"])
+                            text_reply.assert_not_called()
                             choices.assert_not_called()
                         else:
-                            choices.assert_called_once_with(member["phone"])
+                            text_reply.assert_not_called()
                             distances.assert_not_called()
 
                     saved = submission_service.get_active_submission(member["id"])

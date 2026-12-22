@@ -10,6 +10,7 @@ from app.config import ENV, JOB_RUNNER_BATCH_SIZE, JOB_RUNNER_TOKEN, validate_co
 from app.migrations import require_current_schema
 from app.services.health_service import get_readiness, get_system_health
 from app.services.job_queue_service import run_due_jobs
+from app.services.message_housekeeping import run_daily as maintain_messages
 from app.services.incomplete_reminder_service import queue_incomplete_submission_reminders
 from app.services.monthly_engagement_service import queue_monthly_recaps
 from app.services.monthly_email_schedule_service import queue_monthly_attendance_email
@@ -101,6 +102,10 @@ def run_jobs(x_job_token: str | None = Header(default=None)):
     except Exception:
         logging.getLogger(__name__).exception("Festive weekly scheduling failed; retrying on the next runner tick")
     processed = run_due_jobs(JOB_RUNNER_BATCH_SIZE)
+    try:
+        maintain_messages()
+    except Exception:
+        logging.getLogger(__name__).exception("Message housekeeping failed; retrying on next tick")
     return {
         "status": "ok",
         "processed": processed,

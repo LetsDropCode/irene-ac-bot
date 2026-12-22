@@ -65,14 +65,7 @@ def handle_submission_message(actions: ModuleType, sender: str, text: str | None
         if menu_action == "SUBMIT":
             completed_submission = actions.get_completed_submission_for_current_event(member["id"])
             if completed_submission:
-                actions.send_text(
-                    sender,
-                    (
-                        "You’ve already submitted today’s TT.\n\n"
-                        f"{completed_submission['distance_text']}km — {completed_submission['time_text']}\n\n"
-                        "Type FIX RESULT while submissions are open, or MENU to go back."
-                    ),
-                )
+                actions.send_completed_result(sender, completed_submission)
                 return {"status": "already_submitted"}
 
             allowed, reason = actions.ensure_tt_open()
@@ -94,42 +87,12 @@ def handle_submission_message(actions: ModuleType, sender: str, text: str | None
 
         completed_submission = actions.get_completed_submission_for_current_event(member["id"])
         if completed_submission:
-            actions.send_text(
-                sender,
-                (
-                    "You’ve already submitted today’s TT.\n\n"
-                    f"{completed_submission['distance_text']}km — {completed_submission['time_text']}\n\n"
-                    "Type FIX RESULT while submissions are open, or MENU to go back."
-                ),
-            )
+            actions.send_completed_result(sender, completed_submission)
             return {"status": "already_submitted"}
 
         # Compatibility cleanup for legacy unverified rows happens only after
         # an open gate and a valid code; new sessions do not exist before here.
-        actions.release_pending_submissions(member["id"])
-        submission = actions.get_or_create_submission(member["id"])
-
-        if not submission:
-            actions.send_text(sender, "⚠️ Please send TT code again.")
-            return {"status": "error"}
-
-        submission = actions.verify_tt_code(submission["id"], text)
-
-        if not submission or not submission.get("tt_code_verified"):
-            actions.send_text(sender, "❌ Invalid TT code.")
-            return {"status": "bad_code"}
-
-        try:
-            actions.mark_attendance(member["id"])
-        except Exception as e:
-            actions.logger.exception("Attendance failed for member_id=%s: %s", member["id"], e)
-
-        first_name = member.get("first_name") or "there"
-        actions.send_text(sender, f"✅ Welcome back, {first_name}! You’re checked in. Let’s capture your TT result."
-                          + actions.monthly_goal_suffix(member["id"]))
-        actions.send_whats_new_once(sender, member)
-        prompt_status = actions.send_submission_prompt(sender, member["participation_type"])
-        return {"status": f"code_ok_{prompt_status}"}
+        return _check_in(actions, sender, member, text)
 
     # Every continuation, including explicit RESUME/SUBMIT, is gated. This
     # preserves the verified Tuesday submission until Wednesday's deadline.
@@ -158,14 +121,7 @@ def handle_submission_message(actions: ModuleType, sender: str, text: str | None
             return {"status": "already_confirmed"}
 
     if submission["status"] == "COMPLETE":
-        actions.send_text(
-            sender,
-            (
-                "You’ve already submitted today’s TT.\n\n"
-                f"{submission['distance_text']}km — {submission['time_text']}\n\n"
-                "Type FIX RESULT to change it, or MENU to go back."
-            ),
-        )
+        actions.send_completed_result(sender, submission)
         return {"status": "edit_existing"}
 
     # ───────── TT CODE ─────────
@@ -179,35 +135,7 @@ def handle_submission_message(actions: ModuleType, sender: str, text: str | None
             actions.send_text(sender, "❌ That TT code is not valid for today.")
             return {"status": "bad_format"}
 
-        # Clear any abandoned attempt before verifying a fresh submission.  Doing
-        # this after verification would cancel the submission we just checked in.
-        actions.release_pending_submissions(member["id"])
-        submission = actions.get_or_create_submission(member["id"])
-
-        if not submission:
-            actions.send_text(sender, "⚠️ Please send TT code again.")
-            return {"status": "error"}
-
-        submission = actions.verify_tt_code(submission["id"], text)
-
-        if not submission or not submission.get("tt_code_verified"):
-            actions.send_text(sender, "❌ Invalid TT code.")
-            return {"status": "bad_code"}
-
-        try:
-            actions.mark_attendance(member["id"])
-        except Exception as e:
-            actions.logger.exception("Attendance failed for member_id=%s: %s", member["id"], e)
-
-        first_name = member.get("first_name") or "there"
-        actions.send_text(
-            sender,
-            f"✅ Welcome back, {first_name}! You’re checked in. Let’s capture your TT result."
-            + actions.monthly_goal_suffix(member["id"]),
-        )
-        actions.send_whats_new_once(sender, member)
-        prompt_status = actions.send_submission_prompt(sender, member["participation_type"])
-        return {"status": f"code_ok_{prompt_status}"}
+        return _check_in(actions, sender, member, text)
 
     # ───────── WALKER ─────────
     if actions._is_workout_submission(member, submission) and not submission.get("time_text"):
@@ -376,9 +304,30 @@ def handle_submission_message(actions: ModuleType, sender: str, text: str | None
         prompt_status = actions.prompt_for_pending_submission(sender, member, submission)
         return {"status": f"recover_{prompt_status}"}
 
-    actions.send_text(
-        sender,
-        "I can help with submitting a result, checking progress, or leaderboards.",
-    )
     actions.send_help_menu(sender, actions.is_admin(sender), member)
     return {"status": "fallback_help"}
+
+
+def _check_in(actions, sender, member, text):
+    """Both entry paths have checked the event window and code format."""
+    actions.release_pending_submissions(member["id"])
+    submission = actions.get_or_create_submission(member["id"])
+
+    if not submission:
+        actions.send_text(sender, "⚠️ Please send TT code again.")
+        return {"status": "error"}
+
+    submission = actions.verify_tt_code(submission["id"], text)
+
+    if not submission or not submission.get("tt_code_verified"):
+        actions.send_text(sender, "❌ Invalid TT code.")
+        return {"status": "bad_code"}
+
+    try:
+        actions.mark_attendance(member["id"])
+    except Exception as e:
+        actions.logger.exception("Attendance failed for member_id=%s: %s", member["id"], e)
+
+    intro = "✅ You’re checked in." + actions.monthly_goal_suffix(member["id"]) + "\n\n"
+    prompt_status = actions.send_submission_prompt(sender, member["participation_type"], intro)
+    return {"status": f"code_ok_{prompt_status}"}
