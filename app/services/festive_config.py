@@ -1,6 +1,7 @@
 """Runtime kill switches; no production activation during imports or migration."""
 
 import os
+from app import graph_api
 
 
 def flag(name, default="false"):
@@ -36,7 +37,7 @@ def capabilities(client="auto"):
     ) and flag("FESTIVE_FLOWS_READY")
     return {
         "provider": "meta_cloud",
-        "graph_version": "v22.0",
+        "graph_version": graph_api.VERSION,
         "list_rows": 10,
         "reply_buttons": 3,
         "native": native,

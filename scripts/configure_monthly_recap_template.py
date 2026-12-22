@@ -13,7 +13,8 @@ import requests
 from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = "https://graph.facebook.com/v22.0"
+sys.path.insert(0, str(ROOT))
+from app.graph_api import BASE
 TEMPLATE_NAME = "irene_tt_monthly_recap"
 TEMPLATE_BODY = (
     "Your requested Irene AC TT monthly summary for {{1}}.\n"

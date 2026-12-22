@@ -2,6 +2,8 @@
 
 import logging
 import os
+from app import graph_api
+import time
 import hashlib
 import json
 import requests
@@ -44,7 +46,7 @@ def _mask_phone(value: str | None) -> str:
 
 
 def _graph_url() -> str:
-    return f"https://graph.facebook.com/v22.0/{PHONE_NUMBER_ID}/messages"
+    return f"{graph_api.BASE}/{PHONE_NUMBER_ID}/messages"
 
 
 def _format_confirmation_body(distance: str, time: str) -> str:
@@ -930,3 +932,25 @@ def send_notification_settings(to, member, recaps_available):
 
 def send_result_actions(to, body):
     return send_admin_workflow_buttons(to, body, [("menu_progress", "My progress"), ("back_menu", "Menu")])
+
+
+def acknowledge_inbound(message_id, timestamp):
+    """Best effort only. Never put transient feedback into the retry queue."""
+    if not isinstance(message_id, str) or not message_id.startswith("wamid."):
+        return
+    if not PHONE_NUMBER_ID or not WHATSAPP_TOKEN:
+        return
+    try:
+        if not -5 <= time.time() - int(timestamp) <= 25:
+            return
+        payload = {"messaging_product": "whatsapp", "status": "read", "message_id": message_id}
+        if os.getenv("WHATSAPP_TYPING_ENABLED", "true").lower() == "true":
+            payload["typing_indicator"] = {"type": "text"}
+        response = requests.post(
+            _graph_url(), headers={"Authorization": f"Bearer {WHATSAPP_TOKEN}"},
+            json=payload, timeout=(0.6, 1), allow_redirects=False,
+        )
+        if response.status_code != 200:
+            logger.warning("WhatsApp feedback HTTP %s", response.status_code)
+    except Exception:
+        logger.warning("WhatsApp feedback unavailable")

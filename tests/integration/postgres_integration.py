@@ -111,6 +111,27 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
             )
             return cur.fetchone()
 
+    def test_whatsapp_identity_never_reassigns_or_creates_members(self):
+        from app.whatsapp_identity import remember_identity
+
+        a = self._insert_member("270001")
+        b = self._insert_member("270002")
+        remember_identity("270003", "ZA.unknown")
+        remember_identity(a["phone"], "ZA.first")
+        remember_identity(a["phone"], "ZA.second")
+        remember_identity(b["phone"], "ZA.first")
+        with cursor() as cur:
+            cur.execute("SELECT * FROM whatsapp_member_identities")
+            rows = cur.fetchall()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["member_id"], a["id"])
+            self.assertEqual(rows[0]["business_user_id"], "ZA.first")
+            cur.execute("SELECT * FROM members ORDER BY id")
+            self.assertEqual(cur.fetchall(), [a, b])
+            cur.execute("DELETE FROM members WHERE id=%s", (a["id"],))
+            cur.execute("SELECT * FROM whatsapp_member_identities")
+            self.assertFalse(cur.fetchall())
+
     def test_message_retention_preserves_members_results_achievements_and_retries(self):
         from app.services.message_housekeeping import run_daily
         from app.services.idempotency_service import register_inbound_message

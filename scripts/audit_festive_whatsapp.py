@@ -16,6 +16,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 from app.services.festive_config import capabilities
+from app import graph_api
 
 
 def audit(remote=False):
@@ -46,7 +47,7 @@ def audit(remote=False):
     def get(path, fields=None):
         try:
             response = requests.get(
-                f"https://graph.facebook.com/v22.0/{path}",
+                f"{graph_api.BASE}/{path}",
                 params={"fields": fields} if fields else None,
                 headers=headers,
                 timeout=(3, 10),

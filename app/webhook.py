@@ -1,3 +1,4 @@
+import os
 import hashlib
 import hmac
 import json
@@ -10,7 +11,10 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
 from app.services.progress_formatter import distance_order
+from app.whatsapp import acknowledge_inbound
+from app.whatsapp_identity import observed_id, remember_identity
 from app.config import (
+    PHONE_NUMBER_ID,
     ADMIN_NUMBERS,
     ENV,
     PUBLIC_BASE_URL,
@@ -950,12 +954,21 @@ def extract_whatsapp_message(payload: dict):
         return None, None, None, None
 
 
-def process_webhook_payload(payload: dict, background_tasks: BackgroundTasks):
+def process_webhook_payload(payload: dict, background_tasks: BackgroundTasks, *, verified=False):
     started = perf_counter()
     message_id, sender, text, button = extract_whatsapp_message(payload)
 
     if not sender or (not text and not button):
         return {"status": "ignored"}
+
+    if verified:
+        value = payload["entry"][0]["changes"][0]["value"]
+        msg = value["messages"][0]
+        if not isinstance(sender, str) or not re.fullmatch(r"[0-9]{5,15}", sender):
+            logger.warning("WhatsApp sender without usable phone requires account linking")
+            return {"status": "ignored"}
+        if (value.get("metadata") or {}).get("phone_number_id") != PHONE_NUMBER_ID:
+            return {"status": "ignored"}
 
     if message_id and not register_inbound_message(message_id, sender):
         logger.info(
@@ -966,6 +979,11 @@ def process_webhook_payload(payload: dict, background_tasks: BackgroundTasks):
         return {"status": "duplicate"}
 
     try:
+        business_id = None
+        if verified and message_id:
+            business_id = observed_id(value, msg)
+            if os.getenv("WHATSAPP_READ_RECEIPTS_ENABLED", "true").lower() == "true":
+                background_tasks.add_task(acknowledge_inbound, message_id, msg.get("timestamp"))
         with queue_inbound_replies(message_id) as reply_job_ids:
             result = _process_webhook_message(
                 sender,
@@ -977,6 +995,8 @@ def process_webhook_payload(payload: dict, background_tasks: BackgroundTasks):
         # The scheduled worker still recovers replies if this process exits.
         if reply_job_ids:
             background_tasks.add_task(run_reply_jobs, list(reply_job_ids))
+        if business_id:
+            background_tasks.add_task(remember_identity, sender, business_id)
         background_tasks.add_task(run_due_jobs, 5)
     except Exception as exc:
         if message_id:
@@ -1075,4 +1095,4 @@ async def webhook(request: Request, background_tasks: BackgroundTasks):
         raise HTTPException(status_code=403, detail="Invalid webhook signature")
 
     payload = json.loads(raw_body)
-    return await run_in_threadpool(process_webhook_payload, payload, background_tasks)
+    return await run_in_threadpool(process_webhook_payload, payload, background_tasks, verified=bool(WHATSAPP_APP_SECRET) and ENV == "production")

@@ -445,7 +445,7 @@ def write_doc():
         ["Layer", "Files", "Responsibility"],
         [
             ("HTTP app", "app/main.py, app/webhook.py", "FastAPI startup, health endpoints, webhook verification and message routing."),
-            ("WhatsApp API", "app/whatsapp.py", "Builds text, list, and button payloads for WhatsApp Cloud API v22.0."),
+            ("WhatsApp API", "app/whatsapp.py", "Builds text, list, and button payloads for WhatsApp Cloud API v27.0."),
             ("Database", "app/db.py", "PostgreSQL connection helpers, startup schema creation, migrations, indexes, event seed data."),
             ("Flows", "app/flows/*", "Help/menu command resolution and pending submission state handling."),
             ("Services", "app/services/*", "Members, submissions, attendance, profile/progress, leaderboards, validation, TT status, OpenAI coaching."),

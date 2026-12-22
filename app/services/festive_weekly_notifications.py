@@ -1,6 +1,7 @@
 """Opt-in captain notices. Templates only; ambiguous sends never auto-repeat."""
 
 import os
+from app import graph_api
 
 import requests
 
@@ -150,7 +151,7 @@ def deliver(payload):
                     [str(edition["week_start"]), str(edition["revision"])],
                 )
                 response = requests.post(
-                    f"https://graph.facebook.com/v22.0/{PHONE_NUMBER_ID}/messages",
+                    f"{graph_api.BASE}/{PHONE_NUMBER_ID}/messages",
                     json=body,
                     headers={"Authorization": f"Bearer {WHATSAPP_TOKEN}"},
                     timeout=(2, 5),

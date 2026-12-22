@@ -14,7 +14,8 @@ from dotenv import dotenv_values
 ROOT = Path(__file__).resolve().parents[1]
 FLOW_NAME = "irene_admin_tt_calendar_v1"
 ASSET = ROOT / "app/flows/assets/admin_tt_date.json"
-BASE = "https://graph.facebook.com/v22.0"
+sys.path.insert(0, str(ROOT))
+from app.graph_api import BASE
 
 
 def main():

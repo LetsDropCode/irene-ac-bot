@@ -8,7 +8,7 @@ Implementation date: 18 November 2026 (Africa/Johannesburg). This is an isolated
 
 - Starting branch: `main`; remote `https://github.com/LetsDropCode/irene-ac-bot.git`.
 - FastAPI entry: `app/main.py`; webhook ingress/signature verification: `app/webhook.py`; command router: `app/flows/webhook_dispatch.py`.
-- Provider: direct Meta WhatsApp Business Platform **Cloud API**, not Twilio or Meta Business Agent. The configured messages endpoint is `graph.facebook.com/v22.0/{PHONE_NUMBER_ID}/messages`.
+- Provider: direct Meta WhatsApp Business Platform **Cloud API**, not Twilio or Meta Business Agent. The configured messages endpoint is `graph.facebook.com/v27.0/{PHONE_NUMBER_ID}/messages`.
 - Existing identity: `members.id`, keyed by WhatsApp sender phone; POPIA consent and withdrawal fields. Admins are the existing `ADMIN_NUMBERS` allowlist. Festive operations additionally require a completed member name and active consent.
 - PostgreSQL/psycopg2; explicit transactional migration registry in `app/migrations/__init__.py`, advisory migration lock, startup schema validation. No ORM or new migration framework.
 - Existing scheduled runner: protected `POST /jobs/run`; durable PostgreSQL `job_queue`, dedupe keys and atomic claims. Festive jobs use this infrastructure.
@@ -19,7 +19,7 @@ Implementation date: 18 November 2026 (Africa/Johannesburg). This is an isolated
 
 ## WhatsApp capability audit
 
-The provider supports native Flows. Meta currently recommends Flow JSON **7.3**, Data API **4.0**, and message version **3**. These are independent of Graph API version. The existing Graph v22.0 remains supported until **20 May 2027**, covering this programme; the feature does not force an unrelated TT API upgrade. [Meta Flow versions](https://developers.facebook.com/documentation/business-messaging/whatsapp/flows/changelogs), [Graph versions](https://developers.facebook.com/docs/graph-api/changelog/versions/).
+The provider supports native Flows. Meta currently recommends Flow JSON **7.3**, Data API **4.0**, and message version **3**. These are independent of Graph API version. [Meta Flow versions](https://developers.facebook.com/documentation/business-messaging/whatsapp/flows/changelogs), [Graph versions](https://developers.facebook.com/docs/graph-api/changelog/versions/).
 
 Production's read-only audit on 18 November 2026 reports encryption **MISMATCH** and remains unchanged. The separately authorised Meta test number now has a **VALID** matching key and an isolated Railway service. Meta accepted all three Flow JSON drafts without validation errors, verified the test-WABA callback override, and passed its encrypted endpoint health check. Host publication is blocked by **Integrity requirements not met (139000 / 4233020)**. Drafts remain unpublished and sends suppressed. Account health also reports payment/business-verification restrictions; the exact integrity cause is not established. See [release evidence and next action](FESTIVE_RUN_RELEASE.md).
 
@@ -84,7 +84,7 @@ Example messages (illustrative; no messages were sent):
 >
 > Bot: You're joining on 2026-12-13: 5km. Saved in MY RUNS. RSVP is optional.
 
-The bot's actual wa.me link must use the **display phone number**, not `PHONE_NUMBER_ID` (a Graph object ID) and not `PUBLIC_BASE_URL` (the FastAPI host). Obtain `display_phone_number` from WhatsApp Manager or an authenticated read of `GET /v22.0/{PHONE_NUMBER_ID}?fields=display_phone_number`; strip non-digits and use `https://wa.me/<digits>?text=RUNS`. No number is invented or committed here.
+The bot's actual wa.me link must use the **display phone number**, not `PHONE_NUMBER_ID` (a Graph object ID) and not `PUBLIC_BASE_URL` (the FastAPI host). Obtain `display_phone_number` from WhatsApp Manager or an authenticated read of `GET /v27.0/{PHONE_NUMBER_ID}?fields=display_phone_number`; strip non-digits and use `https://wa.me/<digits>?text=RUNS`. No number is invented or committed here.
 
 ## Data and transactions
 

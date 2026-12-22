@@ -6,6 +6,7 @@ requires operator reconciliation. Queue retries therefore cannot double-send.
 """
 
 import os
+from app import graph_api
 from datetime import datetime, time, timedelta
 
 import requests
@@ -245,7 +246,7 @@ def deliver(payload):
                 status = "SUPPRESSED"
             else:
                 response = requests.post(
-                    f"https://graph.facebook.com/v22.0/{PHONE_NUMBER_ID}/messages",
+                    f"{graph_api.BASE}/{PHONE_NUMBER_ID}/messages",
                     json=body,
                     headers={"Authorization": f"Bearer {WHATSAPP_TOKEN}"},
                     timeout=(2, 5),
