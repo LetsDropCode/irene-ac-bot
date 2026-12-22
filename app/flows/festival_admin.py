@@ -9,9 +9,8 @@ from app.flows import festival_window as window
 from app.db import get_cursor
 from app.flows.festival_volunteers import TITLE, ROLES, SLOTS, summary, duty_summary
 
-SOURCE = """FROM festival_volunteers_2027 v JOIN members m ON m.id=v.member_id
-            WHERE v.confirmed IS NOT NULL AND m.popia_acknowledged"""
-PRACTICE = "FROM festival_practice_2027 v WHERE v.confirmed IS NOT NULL"
+from app.flows.festival_report import SOURCE, PRACTICE, report
+
 HOME = ("duty27:home", "Volunteer overview", "Return to counts and filters")
 STALE = ("Signup or duties changed. Reopen the roster before assigning.", [HOME])
 
@@ -22,6 +21,9 @@ def overview(cur, source):
     total, waiting = counts["total"], counts["waiting"]
     status = "Practice roster" if source == PRACTICE else window.read(cur)[1]
     return f"{status}\n{total} confirmed · {total-waiting} assigned · {waiting} unassigned", [
+        ("duty27:status","Recruitment dashboard","Coverage, vacancies and web access"),
+        ("duty27:find","Find volunteer","Search by name, phone or #ID"),
+        ("duty27:web","Web dashboard","Get a private sign-in code"),
         ("festival27:test", "Test volunteer form", "Add an anonymous practice volunteer."),
         ("duty27:test:home", "Test admin roster", "Practise assigning duties before registration opens"),
         ("duty27:window", "Registration dates", "Schedule or close signups"),
@@ -54,6 +56,8 @@ def roster(cur, group, offset, source):
 
 
 def screen(cur, key, *, practice=False, sender="", raw=""):
+    if key in {"status","find"} or re.fullmatch(r"gaps:[0-9]{1,7}",key):
+        return report(cur, practice, key, raw)
     if key.startswith(("plan", "info:", "toggle:", "commitplan:")):
         return plan.manage(cur, practice, sender, key, raw)
     source = PRACTICE if practice else SOURCE

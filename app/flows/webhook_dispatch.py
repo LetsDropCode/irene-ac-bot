@@ -24,6 +24,16 @@ def route_message(actions: ModuleType, sender: str, text: str | None, button: di
         text = raw_text.upper()
     admin_sender = actions.is_admin(sender)
     from app.flows import festival_volunteers
+    festival_key = (button or {}).get("id", "")
+    if text in {"VOLUNTEER WEB", "VOLUNTEER TEST WEB"} or festival_key in {"duty27:web","duty27:test:web"}:
+        from app.festival_dashboard import issue
+        return issue(actions, sender, text == "VOLUNTEER TEST WEB" or festival_key == "duty27:test:web")
+    if re.fullmatch(r"VOLUNTEER (?:TEST )?(?:STATUS|VACANCIES|FIND(?: .*)?)",text or ""):
+        from app.flows import festival_admin
+        mode = "test:" if text.startswith("VOLUNTEER TEST ") else ""
+        cmd = text.removeprefix("VOLUNTEER ").removeprefix("TEST ").split()[0]
+        key = {"STATUS":"status","VACANCIES":"gaps:0","FIND":"find"}[cmd]
+        return festival_admin.handle(actions,sender,{"id":"duty27:"+mode+key},text,raw_text)
     if (text in {"VOLUNTEER ADMIN", "VOLUNTEER CLOSE", "VOLUNTEER ADMIN TEST", "VOLUNTEER TEST ADMIN"} or (text or "").startswith(("VOLUNTEER WINDOW", "VOLUNTEER SHIFT", "VOLUNTEER TEST SHIFT"))
             or ((button or {}).get("id") or "").startswith("duty27:")):
         from app.flows import festival_admin

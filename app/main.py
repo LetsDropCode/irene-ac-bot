@@ -5,6 +5,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from app.webhook import router as webhook_router
+from app.festival_dashboard import router as festival_dashboard_router
 from app.festive_endpoint import router as festive_router
 from app.config import ENV, JOB_RUNNER_BATCH_SIZE, JOB_RUNNER_TOKEN, validate_configuration
 from app.migrations import require_current_schema
@@ -34,6 +35,7 @@ def startup():
     require_current_schema()
 
 app.include_router(webhook_router)
+app.include_router(festival_dashboard_router)
 app.include_router(festive_router)
 
 @app.get("/")

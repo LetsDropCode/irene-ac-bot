@@ -8,7 +8,7 @@ from app.flows.festival_volunteers import process
 from app.migrations.versions import v20261222_festival_volunteers, v20261222_festival_duties
 from app.flows.festival_admin import screen, practice_screen
 from app.flows import festival_preview
-from app.migrations.versions import v20261222_festival_practice, v20261222_festival_plan
+from app.migrations.versions import v20261222_festival_practice, v20261222_festival_plan, v20261222_festival_dashboard
 from unittest.mock import patch
 from app.flows.festival_window import manage
 
@@ -169,6 +169,47 @@ class FestivalSignup(unittest.TestCase):
             for detail in ["05:00","05:30","09:00","Gate B",editor,"Direct runners"]:
                 self.assertIn(detail,send("MY DUTY")[0])
             self.assertIn("Gate C", practice_screen(cur,"info:@1")[0])
+            from app import festival_dashboard as web
+            from app.flows.festival_report import snapshot, matches
+            from fastapi import FastAPI
+            from fastapi.testclient import TestClient
+            from contextlib import nullcontext
+            from unittest.mock import Mock
+            v20261222_festival_dashboard.upgrade(cur)
+            self.assertTrue(matches(dict(phone="27812345678"),"081 234 5678"))
+            self.assertIn("1 matching",practice_screen(cur,"find",editor,"VOLUNTEER TEST FIND Alex")[0])
+            self.assertIn("4 confirmed",practice_screen(cur,"status")[0])
+            self.assertIn("0 vacancies",practice_screen(cur,"gaps:0")[0])
+            self.assertEqual(snapshot(cur,True)["filled"],1)
+            self.assertEqual(snapshot(cur,False)["filled"],1)
+            app = FastAPI()
+            app.include_router(web.router)
+            client = TestClient(app,base_url="https://testserver")
+            actions = Mock()
+            with patch.object(web,"get_cursor",side_effect=lambda *args: nullcontext(cur)):
+                self.assertEqual(client.get("/festival/data").status_code,401)
+                self.assertEqual(web.issue(actions,"27999999999")["status"],"festival_web_denied")
+                web.issue(actions,editor,True)
+                code=actions.send_text.call_args.args[1].splitlines()[-2]
+                headers={"X-Festival-Code":code}
+                self.assertEqual(client.post("/festival/login",headers=headers).status_code,200)
+                self.assertEqual(client.post("/festival/login",headers=headers).status_code,401)
+                self.assertEqual(client.get("/festival/data?practice=true").json()["filled"],1)
+                self.assertEqual(len(client.get("/festival/data").json()["people"]),17)
+                remove = pick(pick("view:1","During the race"),"Remove duty")
+                practice_screen(cur,pick(remove,"Confirm change"))
+                self.assertEqual(client.get("/festival/data?practice=true").json()["vacancies"],1)
+                self.assertEqual(client.get("/festival/data").json()["vacancies"],0)
+                self.assertIn("1 vacancy",practice_screen(cur,"gaps:0")[0])
+                with patch.dict(os.environ,FESTIVAL_2027_COMMITTEE=""):
+                    self.assertEqual(client.get("/festival/data").status_code,401)
+                self.assertEqual(client.post("/festival/logout",headers={"X-Festival":"1"}).status_code,200)
+                self.assertEqual(client.get("/festival/data").status_code,401)
+                web.issue(actions,editor)
+                code=actions.send_text.call_args.args[1].splitlines()[-2]
+                self.assertEqual(client.post("/festival/login",headers={"X-Festival-Code":code}).status_code,200)
+                cur.execute("UPDATE festival_dashboard_access_2027 SET expires=now()")
+                self.assertEqual(client.get("/festival/data").status_code,401)
         change("VOLUNTEER CLOSE")
         self.assertFalse(practice_screen(cur, save)[1])
         _, buttons = send("VOLUNTEER WITHDRAW")

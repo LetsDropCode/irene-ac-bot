@@ -107,3 +107,37 @@ shift and confirm. A full shift or a time conflict from reporting through end
 blocks assignment. One duty per period applies. **View duty card** shows the
 instructions. In live registration members can send MY DUTY. No messages are
 sent automatically. Test with Test Alex before opening registration.
+
+## Recruitment dashboard and search
+
+The GM and other committee members can open the [read-only web dashboard](https://web-production-5cec.up.railway.app/festival).
+Send VOLUNTEER WEB to the bot and enter the private code within five minutes.
+Requesting a new code invalidates the previous unused code. Sessions last four
+hours. Sign out after use. Do not forward the code or share contact details.
+
+| WhatsApp command | Practice equivalent | Result |
+| --- | --- | --- |
+| VOLUNTEER WEB | VOLUNTEER TEST WEB | Link and one-time sign-in code |
+| VOLUNTEER STATUS | VOLUNTEER TEST STATUS | Recruitment and shift coverage |
+| VOLUNTEER VACANCIES | VOLUNTEER TEST VACANCIES | Understaffed shifts, largest gaps first |
+| VOLUNTEER FIND #1 | VOLUNTEER TEST FIND Alex | Search by name, phone or #ID |
+
+Use the dashboard switch to change views before registration opens. Check the
+practice label before comparing counts. Practice entries are anonymous and can
+be found by test name or number. WhatsApp shows the first nine search matches.
+Narrow the search or use the web roster to see all matches.
+
+Confirmed people are counted once. A person with at least one duty is assigned.
+Positions count each assignment against its enabled shift. General duties
+are listed separately. Vacancies are the sum of missing people per enabled shift.
+No configured shifts means there are no targets to measure yet.
+
+Make changes in WhatsApp. The dashboard reads the same Railway PostgreSQL
+records every 15 seconds while visible, on returning to the tab and on Refresh.
+The last update is shown in SAST. If a refresh fails, check the warning and
+retry before using the totals. WhatsApp messages are snapshots. Request a
+new status after changes.
+
+To rehearse, add a test shift requiring two people. Open VOLUNTEER TEST WEB,
+assign Test Alex in VOLUNTEER ADMIN TEST and refresh. Check one place remains.
+Remove that duty and check both places reopen. The official roster stays separate.

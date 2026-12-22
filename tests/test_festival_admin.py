@@ -51,3 +51,17 @@ class FestivalAdmin(unittest.TestCase):
                 self.assertTrue(key.startswith("duty27:test:"))
             route_message(actions, "2712345", "volunteer shift", None)
             self.assertIn("OFFICIAL", send.call_args.args[1])
+
+    @patch.dict(os.environ, FESTIVAL_2027_COMMITTEE="2712345")
+    def test_dashboard_commands(self):
+        actions = Mock()
+        actions.is_admin.return_value = False
+        with patch("app.flows.festival_admin.get_cursor"), patch(
+                "app.flows.festival_admin.practice_screen", return_value=("Result", [])) as practice:
+            for cmd, key in [("status","status"), ("vacancies","gaps:0"), ("find Alex","find")]:
+                raw = "volunteer test " + cmd
+                route_message(actions,"2712345",raw,None)
+                self.assertEqual(practice.call_args.args[1:],(key,"2712345",raw))
+        actions.is_admin.return_value = True
+        for cmd in ["VOLUNTEER WEB","VOLUNTEER TEST WEB","VOLUNTEER STATUS","VOLUNTEER FIND Alex"]:
+            self.assertTrue(route_message(actions,"2712346",cmd,None)["status"].endswith("denied"))
