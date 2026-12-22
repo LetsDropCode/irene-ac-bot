@@ -97,6 +97,29 @@ def build(kind):
         flow["routing_model"] = {
             s["id"]: flow["routing_model"][s["id"]] for s in flow["screens"]
         }
+        children = flow["screens"][0]["layout"]["children"]
+        controls = {c["name"]: c for c in children if "name" in c}
+        essentials = ("meeting_point", "start_time", "distances", "route_description")
+        for key in essentials:
+            controls[key]["required"] = "`${form.save_mode} == 'submit'`"
+        controls["save_mode"]["label"] = "Save or submit"
+        controls["save_mode"]["data-source"][0]["title"] = "Save draft"
+        controls["route_description"]["label"] = "Route notes"
+        children[2:-1] = [
+            controls["save_mode"],
+            {"type": "TextSubheading", "text": "Required for approval"},
+            {
+                "type": "TextBody",
+                "text": "You can leave these four fields blank when saving a draft.",
+            },
+            *(controls[k] for k in essentials),
+            {"type": "TextSubheading", "text": "Optional details"},
+            *(controls[k] for k in TEXT_FIELDS if k not in essentials),
+            {"type": "TextSubheading", "text": "Walking and coffee"},
+            {"type": "TextBody", "text": "Keep the current choices or update them."},
+            controls["walkers_welcome"],
+            controls["coffee_arrangements"],
+        ]
         return flow
     choose_fields = ["choice"]
     choose = [select("choice", "Choose a date", "${data.options}")]

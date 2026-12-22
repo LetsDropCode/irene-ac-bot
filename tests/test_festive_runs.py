@@ -215,6 +215,14 @@ class FestiveUnitTests(unittest.TestCase):
                 }
                 self.assertEqual(ids - targets, {"DETAILS"})
                 self.assertEqual(asset["screens"][0]["id"], "DETAILS")
+                controls = asset["screens"][0]["layout"]["children"]
+                conditional = {
+                    c["name"]
+                    for c in controls
+                    if c.get("required") == "`${form.save_mode} == 'submit'`"
+                }
+                self.assertEqual(conditional, set(service.REQUIRED))
+                self.assertEqual(controls[2]["name"], "save_mode")
             for screen in asset["screens"]:
                 self.assertIn("revision", screen["data"])
                 self.assertLessEqual(len(screen["layout"]["children"]), 50)

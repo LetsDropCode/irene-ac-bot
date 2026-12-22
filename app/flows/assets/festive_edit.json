@@ -94,6 +94,63 @@
             "text": "${data.summary}"
           },
           {
+            "type": "Dropdown",
+            "name": "save_mode",
+            "label": "Save or submit",
+            "required": true,
+            "data-source": [
+              {
+                "id": "draft",
+                "title": "Save draft"
+              },
+              {
+                "id": "submit",
+                "title": "Submit for approval"
+              }
+            ],
+            "init-value": "${data.save_mode}"
+          },
+          {
+            "type": "TextSubheading",
+            "text": "Required for approval"
+          },
+          {
+            "type": "TextBody",
+            "text": "You can leave these four fields blank when saving a draft."
+          },
+          {
+            "type": "TextInput",
+            "name": "meeting_point",
+            "label": "Meeting point",
+            "required": "`${form.save_mode} == 'submit'`",
+            "init-value": "${data.meeting_point}"
+          },
+          {
+            "type": "TextInput",
+            "name": "start_time",
+            "label": "Start time (HH:MM)",
+            "required": "`${form.save_mode} == 'submit'`",
+            "init-value": "${data.start_time}"
+          },
+          {
+            "type": "TextInput",
+            "name": "distances",
+            "label": "Distances: 5km, 10km",
+            "required": "`${form.save_mode} == 'submit'`",
+            "init-value": "${data.distances}"
+          },
+          {
+            "type": "TextArea",
+            "name": "route_description",
+            "label": "Route notes",
+            "required": "`${form.save_mode} == 'submit'`",
+            "init-value": "${data.route_description}"
+          },
+          {
+            "type": "TextSubheading",
+            "text": "Optional details"
+          },
+          {
             "type": "TextInput",
             "name": "title",
             "label": "Run title",
@@ -101,39 +158,11 @@
             "init-value": "${data.title}"
           },
           {
-            "type": "TextInput",
-            "name": "meeting_point",
-            "label": "Meeting point",
-            "required": false,
-            "init-value": "${data.meeting_point}"
-          },
-          {
             "type": "TextArea",
             "name": "location_description",
             "label": "Meeting instructions",
             "required": false,
             "init-value": "${data.location_description}"
-          },
-          {
-            "type": "TextInput",
-            "name": "start_time",
-            "label": "Start time (HH:MM)",
-            "required": false,
-            "init-value": "${data.start_time}"
-          },
-          {
-            "type": "TextInput",
-            "name": "distances",
-            "label": "Distances: 5km, 10km",
-            "required": false,
-            "init-value": "${data.distances}"
-          },
-          {
-            "type": "TextArea",
-            "name": "route_description",
-            "label": "Route descriptions",
-            "required": false,
-            "init-value": "${data.route_description}"
           },
           {
             "type": "TextArea",
@@ -162,6 +191,14 @@
             "label": "Safety / parking notes",
             "required": false,
             "init-value": "${data.safety_notes}"
+          },
+          {
+            "type": "TextSubheading",
+            "text": "Walking and coffee"
+          },
+          {
+            "type": "TextBody",
+            "text": "Keep the current choices or update them."
           },
           {
             "type": "Dropdown",
@@ -200,23 +237,6 @@
               }
             ],
             "init-value": "${data.coffee_arrangements}"
-          },
-          {
-            "type": "Dropdown",
-            "name": "save_mode",
-            "label": "Save details",
-            "required": true,
-            "data-source": [
-              {
-                "id": "draft",
-                "title": "Save unfinished draft"
-              },
-              {
-                "id": "submit",
-                "title": "Submit for approval"
-              }
-            ],
-            "init-value": "${data.save_mode}"
           },
           {
             "type": "Footer",
