@@ -341,7 +341,38 @@ def resume_host(sender, actor, state, day):
         )
     editor.reset(state)
     state.update(mode="form", token=token, kind="MANAGE", hosting_only=True)
-    render(sender, actor, state, response)
+    open_edit(sender, actor, state, response)
+
+
+def open_edit(sender, actor, state, response):
+    caps = capabilities(state.get("client", "auto"))
+    if (
+        response["screen"] != "DETAILS"
+        or not caps["flows"]
+        or not caps["flow_ids"].get("HOST")
+    ):
+        render(sender, actor, state, response)
+        return
+    day = flows.prepare_edit(state["token"], actor)
+    payload = transport.flow_payload(sender, "HOST", state["token"])
+    interactive = payload["interactive"]
+    interactive["action"]["parameters"]["flow_cta"] = "Edit run details"
+    interactive["body"]["text"] = (
+        f"📅 *Edit run · {day}*\nOpen the form with your saved details. "
+        "Tap Review details to keep progress for this session, then confirm to save or submit. "
+        "Closing before review loses new typing.\n\nSend FESTIVE SIMPLE for guided editing or FESTIVE TEXT for numbered replies."
+    )
+    editor.reset(state)
+    state.update(
+        screen="NATIVE_EDIT",
+        shown=[],
+        options=[],
+        mode="form",
+        revision=response["data"]["revision"],
+    )
+    state.pop("response", None)
+    save_chat(actor, state)
+    transport.send(payload)
 
 
 def start(sender, actor, state, kind, *, add_date=False, guided=False):
@@ -373,7 +404,10 @@ def submit(sender, actor, state, data, back=False):
         },
         actor,
     )
-    render(sender, actor, state, response)
+    if data.get("choice") == "edit":
+        open_edit(sender, actor, state, response)
+    else:
+        render(sender, actor, state, response)
 
 
 def handle(actions, sender, raw_text, button):
@@ -462,9 +496,10 @@ def handle(actions, sender, raw_text, button):
             }.get(command, command)
             start(sender, actor, state, kind, guided=command == "MY HOSTS")
         elif key == "festive:completion":
-            say(sender, flows.completion(button.get("flow_token"), actor))
-            state.update(token=None, mode=None)
-            save_chat(actor, state)
+            completed = button.get("flow_token")
+            say(sender, flows.completion(completed, actor))
+            if completed == state.get("token"):
+                save_chat(actor, {})
         else:
             if (
                 not key
