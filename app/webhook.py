@@ -50,7 +50,7 @@ from app.flows.submission_state import (
 )
 from app.flows.webhook_dispatch import route_message
 from app.whatsapp import (
-    send_shop_button,
+    send_club_link,
     send_history_years, send_reply_buttons,
     _send_direct,
     queue_inbound_replies,
@@ -521,18 +521,16 @@ def send_streak_summary(sender: str, member: dict):
 
 
 def send_irene_shop(sender: str):
-    send_shop_button(sender, IRENE_SHOP_URL)
+    send_club_link(
+        sender, IRENE_SHOP_URL, label="Open Irene Shop",
+        body="🛍️ *The Irene Shop*\nBrowse club gear on our Netcash store.",
+    )
 
 
 def send_irene_league_standings(sender: str):
-    send_text(
-        sender,
-        (
-            "🏆 *The Irene League Standings*\n\n"
-            "View the latest Irene League standings here:\n"
-            f"{IRENE_LEAGUE_URL}\n\n"
-            "Type MENU to go back."
-        ),
+    send_club_link(
+        sender, IRENE_LEAGUE_URL, label="View standings",
+        body="🏆 *Irene League*\nSee the latest league standings.",
     )
 
 

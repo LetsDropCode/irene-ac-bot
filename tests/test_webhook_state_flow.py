@@ -730,8 +730,8 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, {"status": "progress"})
         mocks["get_user_profile"].assert_called_once_with(42)
 
-    @patch.object(webhook_module, "send_shop_button")
-    async def test_non_tt_commands_and_greeting_never_create_submission(self, shop):
+    @patch.object(webhook_module, "send_club_link")
+    async def test_non_tt_commands_and_greeting_never_create_submission(self, club_link):
         for command in ("HI", "PROFILE", "PROGRESS", "LEADERBOARDS", "SHOP", "LEAGUE"):
             with self.subTest(command=command):
                 result, mocks, _ = await self.call_webhook(
@@ -2150,21 +2150,32 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(send.call_args.args[0]["interactive"]["action"]["parameters"]["url"],
                          "https://store126837536.shop.netcash.co.za/products")
 
-    async def test_league_standings_menu_selection_sends_link(self):
+    @patch("app.whatsapp._send")
+    async def test_league_standings_menu_selection_sends_button(self, send):
         result, mocks, _ = await self.call_webhook(
             button_payload(button_id="menu_league_standings", title="League standings"),
         )
-
         self.assertEqual(result, {"status": "league_standings"})
-        sent = mocks["send_text"].call_args.args[1]
-        self.assertIn("The Irene League Standings", sent)
-        self.assertIn("https://iac-league-web.onrender.com", sent)
+        mocks["send_text"].assert_not_called()
+        send.assert_called_once()
+        payload = send.call_args.args[0]
+        self.assertEqual(payload["to"], "27999999999")
+        self.assertEqual(payload["type"], "interactive")
+        card = payload["interactive"]
+        self.assertEqual(card["type"], "cta_url")
+        self.assertIn("Irene League", card["body"]["text"])
+        self.assertEqual(card["action"], {
+            "name": "cta_url",
+            "parameters": {"display_text": "View standings", "url": "https://iac-league-web.onrender.com"},
+        })
 
-    async def test_league_text_alias_sends_link(self):
-        result, mocks, _ = await self.call_webhook(text_payload(body="LEAGUE"))
-
+    @patch("app.whatsapp._send")
+    async def test_league_text_alias_sends_button(self, send):
+        result, _, _ = await self.call_webhook(text_payload(body="LEAGUE"))
         self.assertEqual(result, {"status": "league_standings"})
-        self.assertIn("iac-league-web.onrender.com", mocks["send_text"].call_args.args[1])
+        send.assert_called_once()
+        self.assertEqual(send.call_args.args[0]["interactive"]["action"]["parameters"]["url"],
+                         "https://iac-league-web.onrender.com")
 
     async def test_runner_distance_then_time_prompts_confirmation(self):
         with self.subTest("distance button"):
