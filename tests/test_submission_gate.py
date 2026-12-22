@@ -30,11 +30,11 @@ class SubmissionGateTests(unittest.TestCase):
     def test_default_gate_blocks_after_close_time(self):
         with patch.object(submission_gate, "_get_event_config", return_value=None):
             allowed, reason = submission_gate.ensure_tt_open(
-                now=datetime(2026, 6, 16, 22, 31, tzinfo=SA_TZ)
+                now=datetime(2026, 6, 16, 22, 1, tzinfo=SA_TZ)
             )
 
         self.assertFalse(allowed)
-        self.assertEqual(reason, "⏱ Submissions close at *22:30*.")
+        self.assertEqual(reason, "⏱ Submissions close at *22:00*.")
 
     def test_default_gate_blocks_wrong_day(self):
         with patch.object(submission_gate, "_get_event_config", return_value=None):
@@ -84,6 +84,26 @@ class SubmissionGateTests(unittest.TestCase):
                     now=datetime(2026, 9, 10, 8, 0, tzinfo=SA_TZ)
                 )
             )
+
+    def test_custom_schedule_exact_boundaries_and_recovery(self):
+        config = {"day_of_week": 1, "open_time": "18:15:00", "close_time": "20:45:00"}
+        with patch.object(submission_gate, "_get_event_config", return_value=config):
+            for hour, minute, second, expected in [
+                (18, 14, 59, False), (18, 15, 0, True), (20, 45, 0, True), (20, 45, 1, False)
+            ]:
+                with self.subTest(hour=hour, minute=minute, second=second):
+                    now = datetime(2026, 6, 16, hour, minute, second, tzinfo=SA_TZ)
+                    self.assertEqual(submission_gate.ensure_tt_open(now)[0], expected)
+                    self.assertEqual(submission_gate.ensure_tt_open(now.astimezone(ZoneInfo("UTC")))[0], expected)
+            for second, expected in [(0, True), (1, False)]:
+                now = datetime(2026, 6, 17, 13, 0, second, tzinfo=SA_TZ)
+                self.assertFalse(submission_gate.ensure_tt_open(now)[0])
+                self.assertEqual(submission_gate.ensure_tt_open(
+                    now, submission_event_date=date(2026, 6, 16))[0], expected)
+
+    def test_wrong_day_message_uses_configured_weekday(self):
+        with patch.object(submission_gate, "_get_event_config", return_value={"day_of_week": 2}):
+            self.assertIn("Wednesdays", submission_gate.ensure_tt_open(datetime(2026, 6, 16, 18))[1])
 
     def test_gate_uses_database_event_config(self):
         config = {

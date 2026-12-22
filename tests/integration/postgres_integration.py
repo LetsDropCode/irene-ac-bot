@@ -519,6 +519,33 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
         self.assertTrue(all(statuses[job_id] == "PENDING" for job_id in backlog + [coaching]))
         self.assertTrue(all(statuses[job_id] == "DONE" for job_id in replies))
 
+    def test_tt_schedule_integer_and_legacy_boolean_layouts(self):
+        from datetime import datetime
+        from app.services import submission_gate as gate
+
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                with cursor() as cur:
+                    if legacy:
+                        cur.execute("ALTER TABLE event_config ALTER COLUMN active DROP DEFAULT")
+                        cur.execute("ALTER TABLE event_config ALTER COLUMN active TYPE boolean USING active = 1")
+                        cur.execute("UPDATE event_config SET day_of_week = (day_of_week + 1) % 7")
+                        cur.execute("ALTER TABLE event_config ADD COLUMN submissions_open boolean DEFAULT false")
+                    cur.execute("UPDATE event_config SET open_time='17:15', close_time='21:45' WHERE event='TT'")
+                    cur.execute("""
+                        INSERT INTO event_config(event, day_of_week, open_time, close_time, active)
+                        VALUES ('TT', 4, '10:00', '11:00', %s)
+                    """, (False if legacy else 0,))
+                self.assertEqual(gate._get_event_config("TT")["day_of_week"], 1)
+                self.assertEqual(gate._get_event_config("SUNSOCIAL")["day_of_week"], 6)
+                self.assertEqual(gate._get_event_config("WEDLSD")["day_of_week"], 2)
+                for h, m, allowed in [(17, 14, False), (17, 15, True), (21, 45, True), (21, 46, False)]:
+                    self.assertEqual(gate.ensure_tt_open(datetime(2026, 6, 16, h, m))[0], allowed)
+                wed = datetime(2026, 6, 17, 12)
+                self.assertFalse(gate.ensure_tt_open(wed)[0])
+                self.assertEqual(gate.self_correctable_event_date(wed), date(2026, 6, 16))
+                self.assertTrue(gate.ensure_tt_open(wed, submission_event_date=date(2026, 6, 16))[0])
+
     def test_concurrent_webhooks_serialize_only_the_same_phone(self):
         from threading import Event
         from fastapi import BackgroundTasks

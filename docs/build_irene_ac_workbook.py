@@ -118,7 +118,7 @@ def draw_admin_mock():
     draw.text((62, 96), "Example operator view derived from TT STATUS, PENDING and scheduled job outputs.", fill=(90, 99, 110), font=font(22))
 
     cards = [
-        ("TT window", "Tuesday", "Closes 22:30"),
+        ("TT window", "Tuesday", "Closes 22:00"),
         ("Checked in", "42 members", "+8 pending"),
         ("Runner results", "31 confirmed", "4/6/8 km"),
         ("Walker activity", "7 logged", "Opt-out honored"),
@@ -365,7 +365,7 @@ def write_doc():
             ("Main app", "FastAPI app in app/main.py with root, health, and WhatsApp webhook routes."),
             ("Messaging", "WhatsApp Cloud API sender helpers live in app/whatsapp.py."),
             ("Database", "PostgreSQL via psycopg2. Startup runs idempotent table setup and safe migrations."),
-            ("TT window", "Submissions are allowed on Tuesdays and close at 22:30 Africa/Johannesburg time."),
+            ("TT window", "Submissions are allowed on Tuesdays and close at 22:00 Africa/Johannesburg time."),
             ("Scheduled job", "Wednesday 08:00 leaderboard broadcast, documented in docs/scheduled-jobs.md."),
         ],
         [1.6, 4.9],
@@ -547,7 +547,7 @@ def write_doc():
         [
             ("App fails at startup", "DATABASE_URL is missing or unreachable.", "Set DATABASE_URL and confirm the database accepts connections."),
             ("Messages are received but no replies send", "WHATSAPP_TOKEN or PHONE_NUMBER_ID missing/expired.", "Refresh Meta token and confirm phone number ID."),
-            ("Members cannot submit", "Not Tuesday, after 22:30, invalid TT code, or code missing for today's date.", "Check TT window and event_codes table."),
+            ("Members cannot submit", "Not Tuesday, after 22:00, invalid TT code, or code missing for today's date.", "Check TT window and event_codes table."),
             ("Time rejected", "Format does not match mm:ss or hh:mm:ss, or minutes/seconds are 60 or higher.", "Ask member to resend an example like 27:41."),
             ("Admin command ignored", "Sender number is not in the admin allow-list.", "Add the phone number in app/webhook.py and app/config.py, then redeploy."),
             ("Leaderboard missing someone", "Submission not COMPLETE, distance missing for runners, or member opted out.", "Inspect submissions status and leaderboard_opt_out."),

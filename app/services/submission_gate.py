@@ -1,4 +1,5 @@
 # app/services/submission_gate.py
+from calendar import day_name
 from datetime import date, datetime, time, timedelta
 import logging
 from zoneinfo import ZoneInfo
@@ -8,7 +9,7 @@ from app.db import get_cursor
 SA_TZ = ZoneInfo("Africa/Johannesburg")
 TT_DAY = 1  # Tuesday
 TT_OPEN = time(17, 0)
-TT_CLOSE = time(22, 30)
+TT_CLOSE = time(22, 0)
 NEXT_DAY_RESULT_DEADLINE = time(13, 0)
 logger = logging.getLogger(__name__)
 
@@ -27,11 +28,18 @@ def _parse_time(value: str, fallback: time) -> time:
 def _get_event_config(event: str):
     try:
         with get_cursor(commit=False) as cur:
+            # Two deployed layouts: the original boolean schema uses
+            # PostgreSQL DOW (Sunday=0), while the integer migration seeds
+            # Python weekdays (Monday=0). Normalize once at the DB boundary.
             cur.execute("""
-                SELECT event, day_of_week, open_time, close_time, active
+                SELECT event, open_time, close_time, active,
+                       CASE WHEN pg_typeof(active) = 'boolean'::regtype
+                            THEN mod(day_of_week + 6, 7)
+                            ELSE day_of_week END AS day_of_week
                 FROM event_config
                 WHERE event = %s
-                  AND active = 1
+                  AND active::text IN ('true', '1')
+                  AND day_of_week BETWEEN 0 AND 6
                 ORDER BY id DESC
                 LIMIT 1
             """, (event,))
@@ -103,7 +111,8 @@ def ensure_tt_open(now=None, event: str = "TT", submission_event_date: date | No
         )
 
     if now.weekday() != config["day_of_week"]:
-        return False, "⛔ Time Trials only happen on *Tuesdays*."
+        weekday = day_name[config["day_of_week"]]
+        return False, f"⛔ Time Trials only happen on *{weekday}s*."
 
     if now.time() < open_time:
         return False, f"⏱ Submissions open at *{open_time.strftime('%H:%M')}*."
