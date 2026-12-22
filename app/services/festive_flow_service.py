@@ -38,13 +38,10 @@ def selection_view(cur, session):
     rows = get_rows(cur, session)
     kind, actor = session["kind"], session["member_id"]
     options = []
+    today = domain.now().date()
     for row in rows:
         day = str(row["run_date"])
-        if (
-            kind != "MANAGE"
-            and kind != "ADMIN"
-            and row["run_date"] < domain.now().date()
-        ):
+        if kind != "MANAGE" and kind != "ADMIN" and row["run_date"] < today:
             continue
         if (
             kind == "HOST"
@@ -61,7 +58,7 @@ def selection_view(cur, session):
             )
         elif kind == "MANAGE":
             for h in row["hosts"]:
-                if h["member_id"] == actor:
+                if h["member_id"] == actor and row["run_date"] >= today:
                     options.append(("h:" + day, day + " · " + h["host_role"].title()))
             if row["mine"] and row["mine"]["status"] == "ACTIVE":
                 options.append(

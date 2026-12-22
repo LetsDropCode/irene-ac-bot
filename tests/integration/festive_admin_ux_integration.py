@@ -58,6 +58,50 @@ class CaptainUXIntegrationTests(unittest.TestCase):
         state = chat.chat_state(self.admin)
         return self.send(key="festive:confirm:" + chat.callback_revision(state))
 
+    def test_member_dates_roll_over_at_south_african_midnight(self):
+        self.call(base.s.book, self.lead, base.DAY, "LEAD")
+        self.call(base.s.book, self.lead, "2026-12-15", "LEAD")
+        self.send("RUNS", who=0)
+        self.send("HOST", who=1)
+        with patch.object(
+            base.s,
+            "now",
+            return_value=base.datetime(2026, 12, 15, 0, 0, tzinfo=base.s.TZ),
+        ):
+            self.send(key="festive:page:1", who=0)
+            self.assertEqual(
+                chat.chat_state(self.runner)["shown"][0], "festive:run:2026-12-15"
+            )
+            self.send(key="festive:run:" + base.DAY, who=0)
+            self.assertNotIn(base.DAY, str(chat.chat_state(self.runner)["options"]))
+            self.send("FESTIVE TEXT", who=0)
+            self.assertIn("Tue 15 Dec", self.messages[-1]["text"]["body"])
+            self.send(key="festive:resume:" + base.DAY, who=1)
+            self.assertEqual(
+                chat.chat_state(self.lead)["shown"][0], "festive:resume:2026-12-15"
+            )
+            self.send(key="festive:host:all", who=1)
+            self.assertEqual(
+                [
+                    o["id"]
+                    for o in chat.chat_state(self.lead)["response"]["data"]["options"]
+                ],
+                ["h:2026-12-15"],
+            )
+            self.send("HOST", who=2)
+            self.assertEqual(
+                chat.chat_state(self.cohost)["response"]["data"]["options"][0]["id"],
+                "2026-12-15",
+            )
+            self.open_run()
+            self.assertEqual(chat.chat_state(self.admin)["screen"], "ACTION")
+        with patch.object(
+            base.s, "now", return_value=base.datetime(2027, 1, 4, tzinfo=base.s.TZ)
+        ):
+            self.send("RUNS", who=0)
+            self.assertIn("no upcoming", self.messages[-1]["text"]["body"])
+            self.assertFalse(chat.chat_state(self.runner).get("shown"))
+
     def test_native_dashboard_and_weekly_shortcut(self):
         with patch.dict(os.environ, {"FESTIVE_WEEKLY_DIGEST_ENABLED": "true"}):
             self.send("FESTIVE ADMIN")
