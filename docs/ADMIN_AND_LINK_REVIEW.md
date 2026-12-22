@@ -5,7 +5,7 @@
 | Destination | Member experience | Reason |
 | --- | --- | --- |
 | Shop and League | Open Irene Shop and View standings | Existing single-destination buttons |
-| Festive calendar, View route and Directions | View route and Open map with the date and destination host | Only use approved run details. WhatsApp or the OS may hand a link off to a navigation app. |
+| Festive calendar, View route and Directions | View route and Open map with the date and provider label | Only use approved run details. WhatsApp or the OS may hand a link off to a navigation app. |
 | Meeting coordinates | Native WhatsApp pin when available, Google Maps URL in text mode | Keeps location and navigation features |
 | FESTIVE TEXT and disabled interactive messaging | Plain links | Preserves numbered navigation and copyable URLs |
 | Weekly captain announcements, including wa.me | Forwardable text | Recipients need all the links in the same message |

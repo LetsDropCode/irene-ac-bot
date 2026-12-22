@@ -80,11 +80,17 @@ def send_run_link(sender, state, day, details, *, route):
     if not caps["native"]:
         say(sender, url)
         return
-    # Show members the actual host before they follow a host-supplied link.
+    # iOS turns a bare hostname into a second link to the wrong page.
+    host = urlsplit(url).hostname
+    provider = {
+        "share.google": "Google", "maps.google.com": "Google Maps",
+        "maps.app.goo.gl": "Google Maps", "connect.garmin.com": "Garmin Connect",
+        "strava.app.link": "Strava", "www.strava.com": "Strava", "strava.com": "Strava",
+    }.get(host, host.replace(".", " · "))
     heading, label = ("🗺️ Run route", "View route") if route else ("📍 Meeting point", "Open map")
     transport.send(club_link_payload(
         sender, url, label=label,
-        body=f"*{heading} · {day}*\n{urlsplit(url).hostname}",
+        body=f"*{heading} · {day}*\n{provider}",
         footer="Send RUNS to return to the calendar.",
     ))
 

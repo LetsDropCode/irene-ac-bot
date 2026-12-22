@@ -507,7 +507,8 @@ class FestiveIntegrationTests(unittest.TestCase):
                 self.assertEqual(payload["to"], runner["phone"])
                 card = payload["interactive"]
                 self.assertEqual(card["type"], "cta_url")
-                self.assertIn(urlparse(url).hostname, card["body"]["text"])
+                self.assertNotIn(urlparse(url).hostname, card["body"]["text"])
+                self.assertIn("Garmin Connect" if key == "route" else "Google Maps", card["body"]["text"])
                 self.assertEqual(card["action"], {"name": "cta_url", "parameters": {
                     "display_text": label, "url": url}})
             chat.handle(actions, runner["phone"], "FESTIVE TEXT", None)
