@@ -1,11 +1,10 @@
 """Festival Run signup. Only confirmed entries belong on the roster."""
-from datetime import date, datetime
 import secrets
-from zoneinfo import ZoneInfo
 
 from psycopg2.extras import Json
 
 from app import whatsapp
+from app.flows import festival_window
 from app.db import get_cursor
 
 TITLE = "*Irene Festival Run · 22 March 2027*"
@@ -18,7 +17,7 @@ STALE = "This request has expired or changed. Send VOLUNTEER to start again."
 def matches(text, button):
     if button:
         return (button.get("id") or "").startswith("festival27:")
-    return text in {"VOLUNTEER", "MY VOLUNTEER"} or (text or "").startswith("VOLUNTEER ")
+    return text in {"VOLUNTEER", "MY VOLUNTEER", "MY DUTY"} or (text or "").startswith("VOLUNTEER ")
 
 
 def selection(values, options):
@@ -34,6 +33,14 @@ def summary(entry):
     return "Available: " + ", ".join(entry["slots"]) + "\nPreferred duties: " + ", ".join(entry["roles"])
 
 
+def duty_summary(duties):
+    if not duties:
+        return "No duties assigned yet."
+    return "Assigned duties\n" + "\n".join(
+        f"{slot}: {duties[slot]}" for slot in SLOTS if slot in duties
+    )
+
+
 def instructions():
     def choices(options):
         return "\n".join(f"{i}. {label}" for i, label in enumerate(options, 1))
@@ -47,17 +54,22 @@ def process(cur, mid, text, button):
     cur.execute("SELECT id FROM members WHERE id=%s AND popia_acknowledged FOR UPDATE", (mid,))
     if not cur.fetchone():
         return "Complete registration first.", []
-    cur.execute("""SELECT confirmed, draft, token, expires > now() AS active
+    cur.execute("""SELECT confirmed, duties, draft, token, expires > now() AS active
                    FROM festival_volunteers_2027 WHERE member_id=%s""", (mid,))
     row = cur.fetchone() or {}
     saved = row.get("confirmed")
     token = row.get("token")
     status = "Current signup\n" + summary(saved) if saved else "No confirmed signup."
     if saved:
+        status += "\n" + duty_summary(row["duties"])
         status += "\nSend VOLUNTEER WITHDRAW to withdraw."
-    if text == "MY VOLUNTEER":
+    if text in {"MY VOLUNTEER", "MY DUTY"}:
         return status + "\nSend VOLUNTEER to enter new preferences.", []
-    if key.startswith(("festival27:yes:", "festival27:no:")) or text.startswith(("VOLUNTEER YES ", "VOLUNTEER NO ")):
+    active, notice, _ = festival_window.read(cur)
+    decision = key.startswith(("festival27:yes:", "festival27:no:")) or text.startswith(("VOLUNTEER YES ", "VOLUNTEER NO "))
+    if not active and text != "VOLUNTEER WITHDRAW" and not (decision and (row.get("draft") or {}).get("withdraw")):
+        return notice + "\n" + status, []
+    if decision:
         if not token or not row["active"] or not row["draft"] or (key or text).split(":")[-1].split()[-1].lower() != token:
             return STALE, []
         if key.startswith("festival27:no:") or text.startswith("VOLUNTEER NO "):
@@ -66,17 +78,20 @@ def process(cur, mid, text, button):
         if row["draft"].get("withdraw"):
             cur.execute("DELETE FROM festival_volunteers_2027 WHERE member_id=%s", (mid,))
             return "Your Festival Run signup has been withdrawn.", []
-        cur.execute("""UPDATE festival_volunteers_2027 SET confirmed=draft, confirmed_at=now(),
-                       draft=NULL, token=NULL WHERE member_id=%s""", (mid,))
+        duties = {slot: role for slot, role in row["duties"].items()
+                  if slot in row["draft"]["slots"]}
+        cur.execute("""UPDATE festival_volunteers_2027 SET duties=%s,
+                       revision=nextval('festival_revision_2027'), confirmed=draft, confirmed_at=now(),
+                       draft=NULL, token=NULL WHERE member_id=%s""", (Json(duties), mid))
         return ("Signup confirmed.\n" + summary(row["draft"]) +
-                "\nDuty assignments are pending. Send MY VOLUNTEER to review."), []
+                "\n" + duty_summary(duties) + "\nSend MY VOLUNTEER to review."), []
     new = secrets.token_hex(6)
     draft = None
     if text == "VOLUNTEER WITHDRAW":
         if not saved:
             return status, []
         draft = {"withdraw": True}
-        body = "Withdraw this signup?\n" + summary(saved)
+        body = "Withdraw this signup and cancel all duties?\n" + summary(saved)
     elif key == "festival27:open" or text == "VOLUNTEER":
         body = status + "\n\n" + instructions()
     else:
@@ -94,7 +109,7 @@ def process(cur, mid, text, button):
             return "Choose at least one valid number per group.\n" + instructions(), []
         body = (summary(draft) + "\nConfirm to save these preferences and replace any previous signup. "
                 "Race organisers may use your profile name and WhatsApp number to coordinate duties. "
-                "This does not assign a duty.")
+                "Duties for removed time slots will be cancelled. Other assignments stay in place.")
     cur.execute("""INSERT INTO festival_volunteers_2027(member_id, draft, token, expires)
                    VALUES (%s,%s,%s,now()+interval '30 minutes')
                    ON CONFLICT(member_id) DO UPDATE SET draft=excluded.draft,
@@ -111,8 +126,6 @@ def handle(actions, sender, text, button):
     controls = []
     if not member or not member.get("popia_acknowledged") or not member.get("first_name"):
         body = "Send REGISTER CHAT and complete your profile, then send VOLUNTEER."
-    elif datetime.now(ZoneInfo("Africa/Johannesburg")).date() > date(2027, 3, 22):
-        body = "Volunteer registration has closed."
     else:
         with get_cursor() as cur:
             body, controls = process(cur, member["id"], text or "", button)

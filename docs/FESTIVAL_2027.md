@@ -17,7 +17,7 @@ Only authorised organisers should access this query. Keep contact details privat
 
 ```sql
 SELECT m.first_name, m.last_name, m.phone, v.confirmed->'slots' AS availability,
-       v.confirmed->'roles' AS preferences, v.confirmed_at
+       v.confirmed->'roles' AS preferences, v.duties, v.confirmed_at
 FROM festival_volunteers_2027 v JOIN members m ON m.id = v.member_id
 WHERE v.confirmed IS NOT NULL AND m.popia_acknowledged
 ORDER BY m.last_name, m.first_name;
@@ -25,3 +25,33 @@ ORDER BY m.last_name, m.first_name;
 
 Expiry prevents confirmation but does not purge drafts. Include this table in
 post-event data cleanup. Member deletion cascades to the volunteer record.
+
+## Manage duties in WhatsApp
+
+Run the festival duties migration before starting this version. Existing
+confirmed signups begin unassigned. The Meta signup form stays unchanged.
+
+1. From a race committee number, send VOLUNTEER ADMIN or choose Admin → System → Festival volunteers.
+2. Select all, assigned or unassigned volunteers. Assigned means at least one duty.
+3. Open a volunteer to check their phone number, availability, preferences and current duties.
+4. Choose an available time slot and a role. Check with the volunteer before
+   choosing a role outside their preferences. Select Confirm change to save.
+5. To reassign, choose another role in that slot. Remove duty clears only that slot.
+   If the signup or roster changed during review, reopen it before retrying.
+
+Members can send MY DUTY or MY VOLUNTEER. Changes do not trigger outbound
+notifications. Removing availability cancels duties for those slots. Withdrawal
+removes all assignments. Changing role preferences alone preserves assignments.
+
+## Committee and registration dates
+
+Set FESTIVAL_2027_COMMITTEE on Railway web to comma-separated WhatsApp numbers
+with country codes. Only listed numbers can open the roster and control registration.
+An empty list denies everyone. Committee membership does not grant TT admin rights.
+Committee members can enter through Club Hub or VOLUNTEER ADMIN.
+
+Registration starts closed. Send VOLUNTEER WINDOW YYYY-MM-DD HH:MM YYYY-MM-DD HH:MM
+and confirm the preview. Times use SAST, inclusive at opening and exclusive at closing.
+The latest closing time is 2027-03-23 00:00. VOLUNTEER CLOSE followed by confirmation
+immediately clears the schedule. Closed registration blocks new entries, edits and
+pending signup confirmations. Duty lookup and withdrawal remain available.

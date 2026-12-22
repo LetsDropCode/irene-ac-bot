@@ -24,6 +24,10 @@ def route_message(actions: ModuleType, sender: str, text: str | None, button: di
         text = raw_text.upper()
     admin_sender = actions.is_admin(sender)
     from app.flows import festival_volunteers
+    if (text in {"VOLUNTEER ADMIN", "VOLUNTEER CLOSE"} or (text or "").startswith("VOLUNTEER WINDOW")
+            or ((button or {}).get("id") or "").startswith("duty27:")):
+        from app.flows import festival_admin
+        return festival_admin.handle(actions, sender, button, text or "")
     if festival_volunteers.matches(text, button):
         return festival_volunteers.handle(actions, sender, text, button)
     from app.flows.festive_flow import handle as handle_festive

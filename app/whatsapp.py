@@ -313,7 +313,9 @@ def send_admin_menu_list(to: str, body="🔐 *Irene AC Admin*") -> bool:
 
 
 def send_admin_system_list(to):
+    from app.flows.festival_window import committee
     return send_admin_workflow_list(to, "⚙️ *System*\nReview the queue or preview a recovery action.", [
+        *([("duty27:home", "Festival volunteers", "View signups and assign race duties")] if committee(to) else []),
         ("club_settings", "Club Settings", "TT hours, deadlines, reminders and links"),
         ("admin_jobs_status", "Queue status", "Pending, running and failed jobs"),
         ("admin_jobs_uncertain", "Uncertain deliveries", "Review TT sends held to prevent duplicates"),
@@ -886,6 +888,7 @@ def club_link_payload(to: str, url: str, *, label: str, body: str, footer="Send 
 
 
 def send_club_hub(to):
+    from app.flows.festival_window import committee
     from app.services.festive_config import enabled
     rows = [
         ("menu_news", "Club news", "See the latest bot updates."),
@@ -894,6 +897,8 @@ def send_club_hub(to):
         ("menu_league_standings", "League standings", "View the Irene League standings."),
         ("back_menu", "Main menu", "Return to TT options."),
     ]
+    if committee(to):
+        rows.insert(0, ("duty27:home", "Race committee", "Volunteer roster and registration dates"))
     if enabled(to):
         rows.insert(0, ("club_runs", "Festive runs", "Browse the calendar. Send FESTIVE HELP for hosting and joining."))
     return _member_list(to, "Club Hub", "🌳 *Irene AC Club Hub*\nChoose a club activity or update.", rows)

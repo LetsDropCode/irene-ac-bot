@@ -5,7 +5,9 @@ import psycopg2
 from psycopg2.extras import RealDictCursor
 
 from app.flows.festival_volunteers import process
-from app.migrations.versions import v20261222_festival_volunteers
+from app.migrations.versions import v20261222_festival_volunteers, v20261222_festival_duties
+from app.flows.festival_admin import screen
+from app.flows.festival_window import manage
 
 
 @unittest.skipUnless(os.getenv("INTEGRATION_DATABASE_URL"), "requires test database")
@@ -15,13 +17,27 @@ class FestivalSignup(unittest.TestCase):
         self.addCleanup(conn.close)
         cur = conn.cursor()
         cur.execute("""CREATE SCHEMA festival_test; SET LOCAL search_path TO festival_test;
-                       CREATE TABLE members(id int PRIMARY KEY, popia_acknowledged boolean);
+                       CREATE TABLE members(id int PRIMARY KEY, popia_acknowledged boolean,
+                         first_name text DEFAULT 'Irene', last_name text DEFAULT 'Test', phone text DEFAULT '123');
                        INSERT INTO members VALUES (1,true),(2,true)""")
         v20261222_festival_volunteers.upgrade(cur)
+
+        v20261222_festival_duties.upgrade(cur)
 
         def send(text="", button=None, mid=1):
             return process(cur, mid, text, button)
 
+        self.assertIn("closed", send("VOLUNTEER")[0])
+        self.assertIn("closed", send("VOLUNTEER 1 2")[0])
+
+        def change(command):
+            _, rows = manage(cur, "home", command)
+            key = rows[0][0].removeprefix("duty27:")
+            self.assertIn("Saved", manage(cur, key, "")[0])
+            self.assertIn("changed", manage(cur, key, "")[0])
+
+        schedule = "VOLUNTEER WINDOW 2020-01-01 00:00 2027-03-22 23:59"
+        change(schedule)
         _, token = send("VOLUNTEER")
         form = dict(id="festival27:form", data=dict(flow_token="festival27."+token,
                                                   slots=["1","2"], roles=["3","4"]))
@@ -35,6 +51,47 @@ class FestivalSignup(unittest.TestCase):
         _, buttons = send("VOLUNTEER 3 5")
         send(button=dict(id=buttons[1][0]))
         self.assertIn("Route marshal", send("MY VOLUNTEER")[0])
+        def choose(key, label):
+            _, rows = screen(cur, key)
+            return next(k.removeprefix("duty27:") for k, title, _ in rows if title == label)
+
+        self.assertIn("1 unassigned", screen(cur, "home")[0])
+        view = choose("waiting:0", "Irene Test")
+        slot = choose(view, "During the race")
+        preview = choose(slot, "Route marshal")
+        save = choose(preview, "Confirm change")
+        self.assertIn("No duties", send("MY DUTY")[0])
+        self.assertIn("Updated", screen(cur, save)[0])
+        self.assertIn("changed", screen(cur, save)[0])
+        self.assertIn("During the race: Route marshal", send("MY DUTY")[0])
+        self.assertIn("1 assigned", screen(cur, "home")[0])
+        self.assertIn("No volunteers", screen(cur, "waiting:0")[0])
+        self.assertIn("changed", screen(cur, "slot:1:1:3")[0])
+
+        def assign(slot, role):
+            preview = choose(choose(view, slot), role)
+            return screen(cur, choose(preview, "Confirm change"))[0]
+
+        self.assertIn("Water point", assign("During the race", "Water point"))
+        self.assertIn("No duties", assign("During the race", "Remove duty"))
+        assign("Before the race", "Parking")
+        assign("During the race", "Water point")
+        _, buttons = send("VOLUNTEER 2 4")
+        send(button=dict(id=buttons[0][0]))
+        self.assertNotIn("Parking", send("MY DUTY")[0])
+        self.assertIn("During the race: Water point", send("MY DUTY")[0])
+        cur.execute("""INSERT INTO members(id,popia_acknowledged) SELECT n,true FROM generate_series(3,18) n;
+                       INSERT INTO festival_volunteers_2027(member_id,confirmed)
+                       SELECT id, (SELECT confirmed FROM festival_volunteers_2027 WHERE member_id=1)
+                       FROM members WHERE id>2""")
+        page = choose("all:0", "Next page")
+        self.assertEqual(len(screen(cur, page)[1]), 10)
+        self.assertEqual(choose(page, "Previous page"), "all:0")
+        _, pending = send("VOLUNTEER 1 1")
+        change("VOLUNTEER CLOSE")
+        self.assertIn("closed", send(button=dict(id=pending[0][0]))[0])
+        self.assertIn("Water point", send("MY DUTY")[0])
         _, buttons = send("VOLUNTEER WITHDRAW")
         send("VOLUNTEER YES " + buttons[0][0].split(":")[-1].upper())
         self.assertIn("No confirmed", send("MY VOLUNTEER")[0])
+        self.assertIn("changed", screen(cur, view)[0])

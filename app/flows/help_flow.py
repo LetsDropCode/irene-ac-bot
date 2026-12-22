@@ -169,6 +169,7 @@ INTERACTIVE_ACTIONS = {
     "club_settings": "CLUB_SETTINGS",
     "admin_system": "ADMIN_SYSTEM",
     "admin_festive": "ADMIN_FESTIVE",
+    "duty27:home": "ADMIN_FESTIVAL_VOLUNTEERS",
     "admin_add_tt": "ADMIN_ADD_TT",
     "admin_menu": "ADMIN_MENU",
     "admin_tt_code": "ADMIN_TT_CODE",
@@ -237,7 +238,7 @@ def format_help_menu(admin: bool = False) -> str:
         "8 - Stop leaderboard sharing\n"
         "9 - Start leaderboard sharing\n\n"
         "Seasons: MY SEASON, MY HISTORY, MY PBS, SEASON LEADERBOARD\n"
-        "HOW TT WORKS · CLUB HUB · NEWS · NOTIFICATIONS\nVOLUNTEER · MY VOLUNTEER\nEDIT PROFILE · EDIT CHAT · REGISTER CHAT\n"
+        "HOW TT WORKS · CLUB HUB · NEWS · NOTIFICATIONS\nVOLUNTEER · MY VOLUNTEER · MY DUTY\nEDIT PROFILE · EDIT CHAT · REGISTER CHAT\n"
         "Privacy: PRIVACY, MY DATA, DELETE MY DATA\n"
         "Extras: MY STREAK, REMINDERS ON/OFF, MILESTONES ON/OFF\n\n"
         "Tip: you can send HELP anytime."
