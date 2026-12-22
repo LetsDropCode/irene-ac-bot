@@ -409,11 +409,18 @@ class CaptainUXIntegrationTests(unittest.TestCase):
             self.send(key="festive:resume:" + base.DAY, who=1)
         params = self.messages[-1]["interactive"]["action"]["parameters"]
         self.assertEqual(params["flow_id"], "host-test")
-        self.assertEqual(params["flow_action"], "data_exchange")
+        self.assertEqual(params["flow_action"], "navigate")
+        launch = params["flow_action_payload"]
+        self.assertEqual(launch["screen"], "DETAILS")
+        self.assertEqual(
+            set(launch["data"]),
+            set(flow.DETAIL_FIELDS) | {"summary", "error", "revision", "save_mode"},
+        )
         token = params["flow_token"]
         response = flow.exchange({"flow_token": token, "action": "INIT"})
         self.assertEqual(response["screen"], "DETAILS")
-        return token, response
+        self.assertEqual(launch["data"], response["data"])
+        return token, launch
 
     @patch.dict(
         os.environ,

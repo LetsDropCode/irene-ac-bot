@@ -141,6 +141,10 @@ def prepare_edit(token, actor):
             raise domain.FestiveError("Select the run again to edit it.")
         selected = state["selected"]
         day = selected["day"]
+        row = domain.slot(cur, day)
+        if session["kind"] != "ADMIN":
+            domain.require_lead(cur, actor, row)
+        domain.check_revision(row, selected["revision"])
         cur.execute(
             """SELECT state->'checkpoint' AS checkpoint FROM festive_run_sessions
                WHERE member_id=%s AND kind=%s AND expires_at>now()
@@ -163,7 +167,9 @@ def prepare_edit(token, actor):
             "UPDATE festive_run_sessions SET state=%s, receipts='{}' WHERE token_hash=%s",
             (Json(state), session["token_hash"]),
         )
-        return day
+        # Send only the published DETAILS schema, never session metadata.
+        keys = DETAIL_FIELDS + ["summary", "error", "revision", "save_mode"]
+        return day, {key: state["data"][key] for key in keys}
 
 
 def exchange(request, actor=None):

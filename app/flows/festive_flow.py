@@ -353,10 +353,15 @@ def open_edit(sender, actor, state, response):
     ):
         render(sender, actor, state, response)
         return
-    day = flows.prepare_edit(state["token"], actor)
+    day, fields = flows.prepare_edit(state["token"], actor)
     payload = transport.flow_payload(sender, "HOST", state["token"])
     interactive = payload["interactive"]
-    interactive["action"]["parameters"]["flow_cta"] = "Edit run details"
+    # Open DETAILS directly. Review and confirmation still use data_exchange.
+    interactive["action"]["parameters"].update(
+        flow_cta="Edit run details",
+        flow_action="navigate",
+        flow_action_payload={"screen": "DETAILS", "data": fields},
+    )
     interactive["body"]["text"] = (
         f"📅 *Edit run · {day}*\nOpen the form with your saved details. "
         "Tap Review details to keep progress for this session, then confirm to save or submit. "
