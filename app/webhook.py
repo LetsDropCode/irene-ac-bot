@@ -247,7 +247,10 @@ def send_admin_dashboard(sender: str):
     from datetime import datetime
     from app.services.event_code_service import current_tt_code
     code = "Use TT CODE on event day"
-    if latest_tt_date() == datetime.now(SA_TZ).date():
+    plan = club_settings.scheduled(datetime.now(SA_TZ).date()) or {}
+    if plan.get("cancelled"):
+        code = "Cancelled"
+    elif latest_tt_date() == datetime.now(SA_TZ).date():
         code = current_tt_code() or "Select Latest TT → TT code to create"
     body = _format_admin_dashboard(get_admin_dashboard(), code)
     if not send_admin_menu_list(sender, body):
@@ -256,6 +259,11 @@ def send_admin_dashboard(sender: str):
 
 
 def send_admin_code(sender: str):
+    from app.services.club_updates import today
+    plan = club_settings.scheduled(today()) or {}
+    if plan.get("exception") and (plan.get("cancelled") or club_settings.event_for_week(today()) != today()):
+        send_text(sender, plan["exception"])
+        return
     code = generate_tt_code("TT")
     send_text(sender, f"🔐 Tonight’s TT Code\n\n*{code}*\n\nType ADMIN for tools.")
 
@@ -832,7 +840,9 @@ def extract_whatsapp_message(payload: dict):
                 if not isinstance(flow_data, dict):
                     flow_data = {}
                 token = str(flow_data.get("flow_token", ""))
-                if token.startswith("club."):
+                if token.startswith("update."):
+                    button = {"id": "update:form", "data": flow_data}
+                elif token.startswith("club."):
                     button = {"id": "club_form", "data": flow_data}
                 elif token.startswith("member."):
                     button = {"id": "member:completion", "data": flow_data}

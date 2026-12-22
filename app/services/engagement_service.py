@@ -7,8 +7,9 @@ from app.db import get_cursor
 from app.services.job_queue_service import JOB_ATTENDANCE_MILESTONE, JOB_INCOMPLETE_REMINDER, JOB_MONTHLY_RECAP
 from app.services.proactive_template_service import proactive_template_payload
 
+from app.services import club_updates
+
 SA_TZ = ZoneInfo("Africa/Johannesburg")
-MILESTONES = (1, 5, 10, 25, 50, 100)
 PREFERENCES = {
     "reminders": "reminders_opt_in",
     "milestones": "milestones_opt_in",
@@ -52,18 +53,26 @@ def calculate_attendance_stats(event_dates, today: date):
         day for value in event_dates
         if (day := value.date() if isinstance(value, datetime) else value) == event_for_week(day, history)
     })
+    cancelled = {r["effective_monday"] for r in history if r["settings"].get("cancelled")}
+
+    def previous_week(day):
+        week = monday(day) - timedelta(days=7)
+        while week in cancelled:
+            week -= timedelta(days=7)
+        return week
+
     longest = 0
     run = 0
     previous = None
     for event_date in dates:
-        run = run + 1 if previous and monday(event_date) - monday(previous) == timedelta(days=7) else 1
+        run = run + 1 if previous and previous_week(event_date) == monday(previous) else 1
         longest = max(longest, run)
         previous = event_date
 
     this_week = event_for_week(today, history)
     current_dates = {this_week}
-    if today <= this_week:
-        current_dates.add(event_for_week(today - timedelta(days=7), history))
+    if today <= this_week or monday(today) in cancelled:
+        current_dates.add(event_for_week(previous_week(today), history))
     current = run if dates and dates[-1] in current_dates else 0
     total = len(dates)
     return {
@@ -71,7 +80,7 @@ def calculate_attendance_stats(event_dates, today: date):
         "current_streak": current,
         "longest_streak": longest,
         "latest_date": dates[-1] if dates else None,
-        "next_milestone": next((target for target in MILESTONES if total < target), None),
+        "next_milestone": next((target for target in club_updates.targets(today) if total < target), None),
     }
 
 
@@ -105,13 +114,14 @@ def format_streak_summary(stats: dict) -> str:
     )
 
 
-def milestone_message(stats: dict) -> str | None:
+def milestone_message(stats: dict, event_date=None) -> str | None:
     total = stats["total"]
     streak = stats["current_streak"]
-    if total not in MILESTONES and streak < 2:
+    thresholds = club_updates.targets(event_date)
+    if total not in thresholds and streak < 2:
         return None
     lines = ["🎉 *Your Irene AC TT attendance*"]
-    if total in MILESTONES:
+    if total in thresholds:
         lines.append(f"You reached {total} TT check-in{'s' if total != 1 else ''}!")
     if streak >= 2:
         lines.append(f"Your weekly TT streak is now {streak}.")
@@ -140,7 +150,7 @@ def send_attendance_milestone(payload: dict) -> bool:
         if not member:
             return False
         stats = get_attendance_stats(member_id, today=event_date)
-        message = milestone_message(stats)
+        message = milestone_message(stats, event_date)
         if not message:
             return False
         payload = proactive_template_payload(

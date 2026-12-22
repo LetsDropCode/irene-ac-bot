@@ -7,14 +7,18 @@ from app.flows.admin_workflow_flow import handle_admin_workflow
 
 def handle_admin_message(actions: ModuleType, sender: str, text: str | None, raw_text: str | None, button: dict | None, menu_action: str | None, admin_sender: bool):
     # ───────── ADMIN ─────────
+    from app.flows import club_updates
     if not admin_sender:
-        if (button or {}).get("id", "").startswith(("club_settings", "club_edit", "club_form", "club_apply:",
-                                                   "club_history", "club_restore", "club_cancel:")) or menu_action == "CLUB_SETTINGS":
+        if (button or {}).get("id", "").startswith(("update:", "club_settings", "club_edit", "club_form", "club_apply:",
+                                                   "club_history", "club_restore", "club_cancel:")) or menu_action == "CLUB_SETTINGS" or text in club_updates.COMMANDS:
             actions.send_text(sender, "Club Settings are for administrators. Send MENU for member tools.")
             return {"status": "settings_forbidden"}
         return handle_admin_submission(sender, None, raw_text, button, False)
     if admin_sender:
         admin_member = actions.get_member(sender)
+        result = club_updates.handle(actions, sender, admin_member, raw_text, button)
+        if result is not None:
+            return result
         from app.flows.club_settings import handle
         settings_result = handle(actions, sender, admin_member, raw_text, button)
         if settings_result is not None:

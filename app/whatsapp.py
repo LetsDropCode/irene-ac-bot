@@ -187,6 +187,7 @@ def send_image(to: str, image_url: str, caption: str | None = None) -> bool:
 # ─────────────────────────────────────────────
 def send_main_menu_list(to: str, admin: bool = False, member: dict | None = None) -> bool:
     """Send the member menu using the already-loaded sharing preference."""
+    from app.services.club_updates import bulletin
     name = (member or {}).get("first_name")
     greeting = f"Hi {name[:60]} 👋 " if name and name != "Unknown" else ""
     rows = [
@@ -261,7 +262,7 @@ def send_main_menu_list(to: str, admin: bool = False, member: dict | None = None
         "interactive": {
             "type": "list",
             "header": {"type": "text", "text": f"🌳 {SHORT_BRAND_NAME}"},
-            "body": {"text": f"{greeting}{TAGLINE}. What would you like to do?"},
+            "body": {"text": f"{bulletin()}{greeting}{TAGLINE}. What would you like to do?"},
             "footer": {"text": "Send NEWS for updates or HELP for the menu."},
             "action": {
                 "button": "Open menu",
@@ -773,6 +774,7 @@ def send_self_correction_confirm_buttons(to: str, body: str) -> None:
 
 
 def send_onboarding_actions(to: str, checkin_available: bool = False, *, private: bool = True):
+    from app.services.club_updates import welcome
     visibility = "Your results will stay private." if private else "Your results can appear on public leaderboards."
     buttons = [
         {"type": "reply", "reply": {"id": "menu_how_tt_works", "title": "How TT works"}},
@@ -783,7 +785,7 @@ def send_onboarding_actions(to: str, checkin_available: bool = False, *, private
     return _send({
         "messaging_product": "whatsapp", "to": to, "type": "interactive",
         "interactive": {"type": "button", "body": {"text":
-            f"✅ Your TT profile is complete. {visibility}\n\n"
+            f"{welcome()}✅ Your TT profile is complete. {visibility}\n\n"
             "At TT, send the event code to check in, then record and confirm your result. "
             "Send NOTIFICATIONS to choose reminders and milestones."},
             "action": {"buttons": buttons}},
@@ -937,6 +939,23 @@ def send_club_settings_form(to, token, values, body):
                 "flow_message_version": "3", "flow_id": WHATSAPP_CLUB_SETTINGS_FLOW_ID,
                 "flow_token": token, "flow_cta": "Edit settings", "flow_action": "navigate",
                 "flow_action_payload": {"screen": "SETTINGS", "data": values},
+            }},
+        },
+    })
+
+
+def send_club_update_form(to, token, data, body):
+    from app.config import WHATSAPP_CLUB_UPDATES_FLOW_ID
+    if not WHATSAPP_CLUB_UPDATES_FLOW_ID:
+        return False
+    return _send({
+        "messaging_product": "whatsapp", "to": to, "type": "interactive",
+        "interactive": {
+            "type": "flow", "body": {"text": body},
+            "action": {"name": "flow", "parameters": {
+                "flow_message_version": "3", "flow_id": WHATSAPP_CLUB_UPDATES_FLOW_ID,
+                "flow_token": token, "flow_cta": "Open editor", "flow_action": "navigate",
+                "flow_action_payload": {"screen": "UPDATE", "data": data},
             }},
         },
     })

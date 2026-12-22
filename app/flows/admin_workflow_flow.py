@@ -30,7 +30,8 @@ def show_event(sender, event_date=None):
     if day < latest_tt_date():
         buttons.append((f"adm_event:{event_for_week(day + timedelta(days=7))}", "Next TT"))
     buttons.append((f"adm_pending:{day}:1", "Outstanding results"))
-    if day == datetime.now(SA_TZ).date():
+    from app.services.club_settings import scheduled
+    if day == datetime.now(SA_TZ).date() and not (scheduled(day) or {}).get("cancelled"):
         buttons.append(("admin_tt_code", "TT code"))
     elif len(buttons) < 3:
         buttons.append(("admin_menu", "Admin home"))

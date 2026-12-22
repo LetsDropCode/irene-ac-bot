@@ -13,6 +13,10 @@ def validate_event_date(value: str) -> date:
     event_date = date.fromisoformat(value)
     if event_date > datetime.now(ZoneInfo("Africa/Johannesburg")).date():
         raise ValueError("Choose today or a past TT date.")
+    from app.services.club_settings import scheduled, event_for_week
+    plan = scheduled(event_date)
+    if plan and plan.get("exception") and (plan.get("cancelled") or event_for_week(event_date) != event_date):
+        raise ValueError(plan["exception"])
     return event_date
 
 
@@ -38,6 +42,8 @@ def save_admin_submission(sender: str, member_id: int, event_date: str, mode: st
         raise ValueError("Enter a workout of 1–500 characters.")
 
     with get_cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock_shared(733120261222)")
+        validate_event_date(event_date)
         cur.execute("SELECT id FROM members WHERE phone = %s", (sender,))
         admin = cur.fetchone()
         if not admin:

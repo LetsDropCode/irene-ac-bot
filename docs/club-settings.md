@@ -11,3 +11,20 @@ SETTINGS HISTORY shows the five latest revisions. SETTINGS RESTORE previews the 
 ## Operations
 
 Run python -m app.migrations upgrade before deploying. The additive migration creates club_settings_history. Before the first revision the bot uses event_config and existing defaults. Set WHATSAPP_CLUB_SETTINGS_FLOW_ID to the published club_settings.json Flow ID. Unset this variable to use chat editing alone. The web service uses the existing WHATSAPP_REMINDER_TEMPLATE_NAME and WHATSAPP_TEMPLATE_LANGUAGE variables. Ensure Meta has approved the matching schedule-neutral template.
+
+## Dated events and member messages
+
+From SETTINGS select a tool, use the prefilled form or send UPDATE followed by the requested details. Every change requires a separate confirmation. CANCEL abandons the draft. Selecting a different editor replaces the draft. Each preview expires within ten minutes or at midnight in Johannesburg, whichever comes first.
+
+| Tool | Example chat entry after opening the editor | Effect |
+| --- | --- | --- |
+| SETTINGS CANCEL | UPDATE 2027-01-05 Club closed | Cancels the scheduled TT. The public reason appears in the menu and NEWS during the preceding and affected weeks. Check-in and reminders stop. Cancelled weeks pause streaks and confer no attendance. |
+| SETTINGS HOLIDAY | UPDATE 2027-01-07 07:00 10:00 | Uses the chosen date and hours for that Monday–Sunday week, retaining the regular late deadline and reminder at time of editing. |
+| SETTINGS TARGETS | UPDATE 1, 5, 10, 20, 50 | Replaces the list of attendance milestones from next Monday. Existing attendance and results stay intact. |
+| SETTINGS WELCOME | UPDATE Welcome to the club! | Adds a short greeting during registration and on profile completion. Consent, privacy and visibility instructions remain. |
+| SETTINGS NOTICE | UPDATE 2027-01-10 Club picnic this Saturday | Displays one announcement in the member menu and NEWS until the end of the chosen day in Johannesburg. This does not send a broadcast. |
+| SETTINGS UPDATES | | Lists upcoming exceptions and the latest five updates. |
+
+Use RESET in the reason or hours field to restore the regular week. For chat, send UPDATE followed by a date in the relevant week and RESET. Past events and events with entries cannot be changed. To clear a greeting or announcement enter CLEAR in the message field. For announcements choose today as the last day when clearing. Re-enter a previous message or threshold list from history to restore it.
+
+The club_updates table keeps the previous and new values, administrator ID, change time and start date. Run the additive migration before rollout. WHATSAPP_CLUB_UPDATES_FLOW_ID selects the published club_updates.json Flow. With no ID, admins can still use chat. Private achievement notifications retain the opt-in and Meta template requirements.

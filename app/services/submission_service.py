@@ -6,6 +6,13 @@ from app.services.job_queue_service import enqueue_post_confirm_messages
 
 def get_or_create_submission(member_id: int):
     with get_cursor() as cur:
+        # Serialize entry creation against the final no-attendance check on a TT change.
+        cur.execute("SELECT pg_advisory_xact_lock_shared(733120261222)")
+        from app.services import club_updates
+        from app.services.submission_gate import ensure_tt_open
+        plan = club_updates.base.scheduled(club_updates.today())
+        if plan and plan.get("exception") and not ensure_tt_open()[0]:
+            return None
         # Use the same member lock as admin missed-TT entry so concurrent
         # creation cannot add a second row after an admin has saved a result.
         cur.execute("SELECT id FROM members WHERE id = %s FOR UPDATE", (member_id,))

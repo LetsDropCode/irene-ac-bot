@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 
 from app.db import get_cursor
-from app.services.engagement_service import MILESTONES, SA_TZ
+from app.services.submission_gate import SA_TZ
 from app.services.monthly_engagement_service import MONTHLY_GOAL
 
 
@@ -46,7 +46,9 @@ def get_event_summary(event_date=None):
         rows = cur.fetchall()
 
     pending = [row for row in rows if not row["completed"]]
-    milestones = [row for row in rows if row["total"] in MILESTONES and row["total"] > 1]
+    from app.services.club_updates import targets
+    thresholds = targets(event_date)
+    milestones = [row for row in rows if row["total"] in thresholds and row["total"] > 1]
     times = [row["last_submission_at"] for row in rows if row["last_submission_at"]]
     summary = {
         "checked_in": len(rows), "submitted": len(rows) - len(pending), "pending": len(pending),
@@ -57,7 +59,8 @@ def get_event_summary(event_date=None):
         "monthly_goals_reached": sum(row["month_total"] == MONTHLY_GOAL for row in rows),
         "milestones": len(milestones), "last_submission_at": max(times) if times else None,
     }
-    return {"event_date": event_date, "summary": summary, "pending": pending[:5],
+    from app.services.club_settings import scheduled
+    return {"exception": (scheduled(event_date) or {}).get("exception"), "event_date": event_date, "summary": summary, "pending": pending[:5],
             "milestones": milestones[:3]}
 
 
@@ -77,6 +80,8 @@ def format_event_summary(data):
         milestone_names += f" (+{remaining_milestones} more)"
     last = summary.get("last_submission_at")
     lines = [f"Event: {data['event_date']}"] if data.get("event_date") else []
+    if data.get("exception"):
+        lines.append(data["exception"])
     lines.extend([
         f"Checked in: {summary.get('checked_in') or 0}",
         f"Submitted: {summary.get('submitted') or 0}",

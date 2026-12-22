@@ -842,6 +842,102 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                 self.assertEqual(row["event_date"], date(2026, 10, 6))
                 self.assertEqual(row["time_text"], "Pyramid walk, 5.54km, 41:35")
 
+    def test_club_updates_admin_form_member_gate_and_cancellation(self):
+        from app.services import club_settings as base, club_updates as update
+        from app.services import submission_gate as gate, engagement_service as engagement
+        from app.services.incomplete_reminder_service import _reminder_window
+        from app import whatsapp
+        from datetime import datetime, timedelta, time
+        admin, member = self._admin_entry_members()
+        a, b = admin["phone"], member["phone"]
+        now = update.today()
+        monday = base.monday(now) + timedelta(days=14)
+        tt = monday + timedelta(days=1)
+        moved = monday + timedelta(days=3)
+
+        def run(text=None, key=None, sender=a):
+            return route_message(webhook, sender, text, {"id": key} if key else None)["status"]
+
+        with patch.object(config, "ADMIN_NUMBERS", {a}), patch.object(webhook, "ADMIN_NUMBERS", {a}), \
+                patch.object(whatsapp, "send_club_update_form") as form, patch.object(webhook, "send_text") as say, \
+                patch.object(whatsapp, "send_admin_workflow_list") as menu, patch.object(whatsapp, "send_admin_workflow_buttons") as buttons:
+            def confirm():
+                yes = buttons.call_args.args[2][0][0]
+                self.assertEqual(run(key=yes), "update_saved")
+                self.assertEqual(run(key=yes), "update_stale")
+
+            self.assertEqual(run(key="update:cancel", sender=b), "settings_forbidden")
+            self.assertEqual(run("SETTINGS"), "settings")
+            rows = menu.call_args.args[2]
+            self.assertEqual(len(rows), 10)
+            self.assertTrue(all(len(r[1]) <= 24 and len(r[2]) <= 72 for r in rows))
+            self.assertEqual(run(key="update:holiday"), "update_edit")
+            _, token, data, _ = form.call_args.args
+            self.assertTrue(data["dated"])
+            payload = {"entry": [{"changes": [{"value": {"messages": [{
+                "id": "holiday", "from": a, "type": "interactive",
+                "interactive": {"type": "nfm_reply", "nfm_reply": {
+                    "response_json": json.dumps(dict(day=str(moved), value="07:00 10:00", flow_token=token))}},
+            }]}}]}]}
+            _, sender, text, button = webhook.extract_whatsapp_message(payload)
+            self.assertEqual(route_message(webhook, sender, text, button)["status"], "update_review")
+            self.assertEqual(base.event_for_week(tt), tt)
+            confirm()
+            self.assertEqual(base.event_for_week(tt), moved)
+            self.assertEqual(base.event_for_week(tt + timedelta(days=7)), tt + timedelta(days=7))
+            self.assertEqual(base.link("shop"), base.LINKS["shop"])
+            self.assertFalse(gate.ensure_tt_open(datetime.combine(tt, time(18)))[0])
+            self.assertTrue(gate.ensure_tt_open(datetime.combine(moved, time(7)))[0])
+            self.assertFalse(gate.ensure_tt_open(datetime.combine(moved, time(10, 1)))[0])
+            self.assertTrue(_reminder_window(datetime.combine(moved + timedelta(days=1), time(11))))
+            self.assertEqual(run("SETTINGS CANCEL"), "update_edit")
+            self.assertEqual(run(f"UPDATE {tt} Rain"), "update_invalid")
+            self.assertEqual(run(f"UPDATE {moved} Rain"), "update_review")
+            confirm()
+            self.assertFalse(gate.ensure_tt_open(datetime.combine(moved, time(8)))[0])
+            self.assertFalse(_reminder_window(datetime.combine(moved + timedelta(days=1), time(11))))
+            self.assertIn("Rain", update.bulletin(monday))
+            prior, after = tt - timedelta(days=7), tt + timedelta(days=7)
+            for when, dates in [(moved, [prior]), (after, [prior, after])]:
+                stats = engagement.calculate_attendance_stats(dates, when)
+                self.assertEqual(stats["current_streak"], len(dates))
+                self.assertEqual(stats["total"], len(dates))
+            self.assertEqual(run("SETTINGS HOLIDAY"), "update_edit")
+            self.assertEqual(run(f"UPDATE {moved} RESET"), "update_review")
+            confirm()
+            self.assertEqual(base.event_for_week(tt), tt)
+            self.assertEqual(run(key="update:targets"), "update_edit")
+            self.assertEqual(run("UPDATE 1, 3, 3"), "update_invalid")
+            self.assertEqual(run("UPDATE 1, 3, 10"), "update_review")
+            confirm()
+            self.assertEqual(update.targets(now), update.DEFAULT_TARGETS)
+            self.assertEqual(update.targets(tt), (1, 3, 10))
+            self.assertEqual(engagement.calculate_attendance_stats([prior], prior)["next_milestone"], 3)
+            self.assertEqual(run("SETTINGS WELCOME"), "update_edit")
+            self.assertEqual(run("UPDATE Great to see you!"), "update_review")
+            confirm()
+            self.assertIn("Great to see you", update.welcome())
+            self.assertEqual(run("SETTINGS NOTICE"), "update_edit")
+            self.assertEqual(run(f"UPDATE {now} Club picnic"), "update_review")
+            confirm()
+            self.assertIn("Club picnic", update.bulletin())
+            self.assertNotIn("Club picnic", update.bulletin(now + timedelta(days=1)))
+            self.assertEqual(run("NEWS", sender=b), "news")
+            self.assertIn("Club picnic", say.call_args.args[1])
+            self.assertEqual(run("SETTINGS NOTICE"), "update_edit")
+            self.assertEqual(run(f"UPDATE {now} CLEAR"), "update_review")
+            self.assertEqual(run(key=buttons.call_args.args[2][1][0]), "update_cancel")
+            self.assertIn("Club picnic", update.bulletin())
+            self.assertEqual(run("SETTINGS UPDATES"), "update_history")
+            self._insert_submission(member["id"], event_date=tt)
+            self.assertEqual(run("SETTINGS CANCEL"), "update_edit")
+            self.assertEqual(run(f"UPDATE {tt} Closed"), "update_invalid")
+            self.assertEqual(run("CANCEL"), "update_cancel")
+            with cursor() as cur:
+                for table, count in (("submissions", 1), ("attendance", 0), ("members", 2), ("job_queue", 0)):
+                    cur.execute(f"SELECT count(*) AS n FROM {table}")
+                    self.assertEqual(cur.fetchone()["n"], count)
+
     def test_club_settings_flow_chat_concurrency_and_restore(self):
         from app.services import club_settings as settings
         from app import whatsapp

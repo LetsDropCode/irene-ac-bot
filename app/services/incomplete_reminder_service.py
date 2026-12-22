@@ -15,7 +15,7 @@ def _reminder_window(now: datetime) -> bool:
     plan = _gate_config("TT", day)
     start = plan.get("reminder", REMINDER_START)
     return (
-        day.weekday() == plan["day_of_week"] and start is not None
+        not plan.get("cancelled") and day.weekday() == plan["day_of_week"] and start is not None
         and start <= now.time() < plan.get("deadline", NEXT_DAY_RESULT_DEADLINE)
     )
 

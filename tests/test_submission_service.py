@@ -51,10 +51,11 @@ class SubmissionServiceTests(unittest.TestCase):
             row = service.get_or_create_submission(42)
 
         self.assertEqual(row, {"id": 101, "member_id": 42})
-        self.assertIn("FOR UPDATE", cursor.queries[0])
-        self.assertIn("event_date =", cursor.queries[1])
-        self.assertIn("ON CONFLICT (member_id, event_date)", cursor.queries[2])
-        self.assertIn("WHERE status = 'PENDING'", cursor.queries[2])
+        self.assertIn("pg_advisory_xact_lock_shared", cursor.queries[0])
+        self.assertIn("FOR UPDATE", cursor.queries[1])
+        self.assertIn("event_date =", cursor.queries[2])
+        self.assertIn("ON CONFLICT (member_id, event_date)", cursor.queries[3])
+        self.assertIn("WHERE status = 'PENDING'", cursor.queries[3])
 
     def test_editing_distance_clears_old_time_and_sets_run_mode(self):
         cursor = FakeCursor(rows=[{"id": 101}])

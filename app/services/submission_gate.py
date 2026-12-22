@@ -58,7 +58,8 @@ def _gate_config(event: str, day=None):
     from app.services.club_settings import scheduled
     plan = scheduled(day or datetime.now(SA_TZ).date()) if event == "TT" else None
     if plan:
-        return {"day_of_week": list(day_name).index(plan["weekday"]),
+        return {"cancelled": plan.get("cancelled", False), "exception": plan.get("exception"),
+                "day_of_week": list(day_name).index(plan["weekday"]),
                 "open_time": time.fromisoformat(plan["opening"]),
                 "close_time": time.fromisoformat(plan["closing"]),
                 "deadline": time.fromisoformat(plan["deadline"]),
@@ -90,10 +91,10 @@ def self_correctable_event_date(now=None, event: str = "TT"):
     yesterday = now.date() - timedelta(days=1)
     previous = _gate_config(event, yesterday)
     current = _gate_config(event, now.date())
-    if yesterday.weekday() == previous["day_of_week"] and (
+    if not previous.get("cancelled") and yesterday.weekday() == previous["day_of_week"] and (
             now.weekday() != current["day_of_week"] or now.time() <= previous.get("deadline", NEXT_DAY_RESULT_DEADLINE)):
         return yesterday
-    if now.weekday() == current["day_of_week"]:
+    if not current.get("cancelled") and now.weekday() == current["day_of_week"]:
         return now.date()
     return None
 
@@ -106,6 +107,8 @@ def ensure_tt_open(now=None, event: str = "TT", submission_event_date: date | No
         now = now.astimezone(SA_TZ)
 
     config = _gate_config(event, submission_event_date or now.date())
+    if config.get("cancelled"):
+        return False, config["exception"]
     deadline = config.get("deadline", NEXT_DAY_RESULT_DEADLINE)
     open_time = config["open_time"]
     close_time = config["close_time"]
@@ -122,6 +125,8 @@ def ensure_tt_open(now=None, event: str = "TT", submission_event_date: date | No
     if submission_event_date and submission_event_date != now.date():
         return False, "This TT has closed. Contact an admin for a missed TT."
     if now.weekday() != config["day_of_week"]:
+        if config.get("exception"):
+            return False, config["exception"]
         weekday = day_name[config["day_of_week"]]
         return False, f"⛔ Time Trials only happen on *{weekday}s*."
 

@@ -4,6 +4,7 @@ import json
 import secrets
 
 from app import whatsapp
+from app.flows.club_updates import ROWS
 from app.db import get_cursor
 from app.services import club_settings as settings
 
@@ -58,13 +59,18 @@ def handle(actions, sender, member, raw, button):
                 if diff:
                     body = "⚙️ *Club Settings · live*\n" + summary(dict(live, **{k: old[k] for k in settings.LINKS}))
                     body += f"\n\nFrom {effective}\n{diff}"
+            from app.services import club_updates
+            current = club_updates.bulletin()
+            if current:
+                body += "\n\n" + current.strip()[:max(0, 1000-len(body))]
             if not whatsapp.send_admin_workflow_list(sender, body, [
                 ("club_edit", "Edit settings", "TT schedule, deadline, reminder and links"),
-                ("club_history", "Change history", "Last five revisions and restore"),
+                *ROWS,
+                ("club_history", "Schedule history", "Recent schedules and links, and restore"),
                 ("admin_system", "Back to System", "Queue and recovery tools"),
                 ("admin_menu", "Admin home", "Return to dashboard"),
             ], "Settings options"):
-                return reply(body + "\nSETTINGS EDIT · SETTINGS HISTORY · SYSTEM · ADMIN")
+                return reply(body + "\nSETTINGS followed by EDIT, CANCEL, HOLIDAY, TARGETS, WELCOME, NOTICE, UPDATES or HISTORY. SYSTEM · ADMIN")
             return {"status": "settings"}
         if key == "club_history":
             if not rows:

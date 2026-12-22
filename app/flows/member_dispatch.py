@@ -2,6 +2,7 @@
 
 from types import ModuleType
 from app.flows import member_forms
+from app.services import club_updates
 import re
 from app.flows.season_flow import handle_season_message
 
@@ -103,7 +104,7 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
         actions.send_text(
             sender,
             (
-                f"🌳 *Welcome to Irene AC TT*\n_{actions.TAGLINE}._\n\n"
+                f"🌳 *Welcome to Irene AC TT*\n_{actions.TAGLINE}._\n\n{club_updates.welcome()}"
                 "Record your results, track your progress and see your personal bests. "
                 "Setup covers your name, activity and sharing choice.\n\n"
                 "Reply *OK* to create your TT profile and allow the bot to store "
@@ -164,7 +165,7 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
         actions.send_text(
             sender,
             (
-                f"🌳 *Welcome to Irene AC TT*\n_{actions.TAGLINE}._\n\n"
+                f"🌳 *Welcome to Irene AC TT*\n_{actions.TAGLINE}._\n\n{club_updates.welcome()}"
                 "Reply *OK* to allow the bot to store your TT profile and results.\n\n"
                 "Leaderboard sharing is a separate setting you can change anytime. "
                 "Send *PRIVACY* for data details and your choices."
@@ -181,7 +182,7 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
         return {"status": "notifications"}
 
     if menu_action == "NEWS":
-        actions.send_text(sender, actions.WHATS_NEW_MESSAGE)
+        actions.send_text(sender, club_updates.bulletin() + actions.WHATS_NEW_MESSAGE)
         return {"status": "news"}
 
     if menu_action == "MY_STREAK":

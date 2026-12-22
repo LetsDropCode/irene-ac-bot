@@ -9,7 +9,6 @@ from zoneinfo import ZoneInfo
 from psycopg2 import OperationalError
 from psycopg2.extras import Json
 from app.db import get_cursor
-from app.services.admin_workflow_service import require_admin
 
 TZ = ZoneInfo("Africa/Johannesburg")
 LINKS = {"shop": "https://store126837536.shop.netcash.co.za/products",
@@ -79,7 +78,11 @@ def versions():
         with get_cursor(False) as cur:
             cur.execute("""SELECT DISTINCT ON (effective_monday) effective_monday, settings
                            FROM club_settings_history ORDER BY effective_monday DESC, revision DESC""")
-            return cur.fetchall()
+            plans = cur.fetchall()
+            cur.execute("""SELECT DISTINCT ON (starts) starts AS effective_monday, value AS settings,
+                                  true AS special FROM club_updates WHERE topic='week'
+                           ORDER BY starts DESC, revision DESC""")
+            return [row for row in cur.fetchall() if row["settings"]] + plans
     except OperationalError:
         # Unit tests run without PostgreSQL. Never silently ignore live settings.
         from app.config import ENV
@@ -90,7 +93,8 @@ def versions():
 
 def scheduled(day, history=None):
     rows = versions() if history is None else history
-    return next((r["settings"] for r in rows if r["effective_monday"] <= day), None)
+    return next((r["settings"] for r in rows if
+                 (r["effective_monday"] == monday(day) if r.get("special") else r["effective_monday"] <= day)), None)
 
 
 def event_for_week(day, history=None):
@@ -99,7 +103,7 @@ def event_for_week(day, history=None):
 
 
 def link(key):
-    rows = versions()
+    rows = [r for r in versions() if not r.get("special")]
     return (rows[0]["settings"] if rows else LINKS)[key]
 
 
@@ -137,3 +141,8 @@ def save(sender, member_id, state):
         saved = cur.fetchone()["revision"]
         cur.execute("UPDATE members SET profile_state=NULL WHERE id=%s", (member_id,))
         return saved
+
+
+def require_admin(sender):
+    from app.services.admin_workflow_service import require_admin as check
+    check(sender)

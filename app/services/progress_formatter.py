@@ -2,11 +2,11 @@ from datetime import date
 from app.services.insight_services import detect_trend, seconds_to_pace
 from app.services.profile_formatter import _format_seconds
 
-MILESTONES = (1, 5, 10, 25, 50, 100)
+from app.services.club_updates import targets
 
 
 def _next_milestone(total: int):
-    for milestone in MILESTONES:
+    for milestone in targets():
         if total < milestone:
             return milestone
 
