@@ -50,7 +50,7 @@ def _is_walker(member: dict) -> bool:
     return member.get("participation_type") == "WALKER"
 
 
-def _format_walker_progress(first_name: str, total: int, latest) -> str:
+def _format_walker_progress(first_name: str, total: int, latest, compact=False) -> str:
     lines = [
         f"🚶 *{first_name}, your walking progress*",
         "",
@@ -65,6 +65,8 @@ def _format_walker_progress(first_name: str, total: int, latest) -> str:
     else:
         lines.append("Next milestone: keep showing up strong")
 
+    if compact:
+        return "\n".join(lines)
     if total == 0:
         lines.extend(["", "Log your next walk after TT and I’ll track your consistency here."])
     elif total < 5:
@@ -75,7 +77,7 @@ def _format_walker_progress(first_name: str, total: int, latest) -> str:
     return "\n".join(lines).strip()
 
 
-def format_progress(member: dict, data: dict) -> str:
+def format_progress(member: dict, data: dict, *, compact=False) -> str:
     first_name = member.get("first_name") or "Runner"
     total = data.get("total_runs") or 0
     latest = data.get("latest")
@@ -83,6 +85,8 @@ def format_progress(member: dict, data: dict) -> str:
     pbs = data.get("pbs") or []
 
     if _is_walker(member):
+        if compact:
+            return _format_walker_progress(first_name, total, latest, compact=True)
         lines = [_format_walker_progress(first_name, total, latest)]
         _append_runs(lines, pbs, recent)
         return "\n".join(lines)
@@ -101,6 +105,8 @@ def format_progress(member: dict, data: dict) -> str:
     else:
         lines.append("Next milestone: keep building that legacy")
 
+    if compact:
+        return "\n".join(lines)
     _append_runs(lines, pbs, recent)
 
     comparison = data.get("pace_comparison") or []

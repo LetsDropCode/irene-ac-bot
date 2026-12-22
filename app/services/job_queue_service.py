@@ -74,8 +74,11 @@ def enqueue_post_confirm_messages(sender: str, member: dict, submission: dict, p
     )
 
 
-def enqueue_whatsapp_send(payload: dict[str, Any], dedupe_key: str | None = None):
-    return enqueue_job(JOB_WHATSAPP_SEND, {"payload": payload}, dedupe_key=dedupe_key)
+def enqueue_whatsapp_send(payload: dict[str, Any], dedupe_key: str | None = None, *, navigation=None):
+    envelope = {"payload": payload}
+    if navigation:
+        envelope["navigation"] = navigation
+    return enqueue_job(JOB_WHATSAPP_SEND, envelope, dedupe_key=dedupe_key)
 
 
 def enqueue_whatsapp_text(to: str, text: str, dedupe_key: str | None = None):
@@ -253,6 +256,20 @@ def _claim_next_job(job_ids: list[int] | None = None):
                   AND run_after <= CURRENT_TIMESTAMP
                   AND attempts < max_attempts
                   {reply_filter}
+                  -- Both the scheduled and immediate workers respect earlier
+                  -- direct replies. Campaigns and other recipients stay independent.
+                  AND NOT EXISTS (
+                      SELECT 1 FROM job_queue prior
+                      WHERE job_queue.job_type = 'whatsapp_send'
+                        AND job_queue.dedupe_key LIKE 'outbound:%%'
+                        AND prior.job_type = 'whatsapp_send'
+                        AND prior.dedupe_key LIKE 'outbound:%%'
+                        AND (prior.status = 'RUNNING' OR
+                             (prior.status = 'PENDING' AND prior.run_after <= CURRENT_TIMESTAMP
+                              AND prior.attempts < prior.max_attempts))
+                        AND prior.id < job_queue.id
+                        AND prior.payload #>> '{{payload,to}}' = job_queue.payload #>> '{{payload,to}}'
+                  )
                 ORDER BY run_after ASC, id ASC
                 FOR UPDATE SKIP LOCKED
                 LIMIT 1
@@ -269,9 +286,29 @@ def _claim_next_job(job_ids: list[int] | None = None):
         return cur.fetchone()
 
 
+def _superseded_prompt(job):
+    # Use Meta time for reversed webhooks, queue order for equal-second
+    # events. Only suppress navigation prompts, never saves or confirmations.
+    nav = job["payload"].get("navigation")
+    if not nav or nav["kind"] != "submit":
+        return False
+    with get_cursor(commit=False) as cur:
+        cur.execute("""
+            SELECT 1 FROM job_queue
+            WHERE job_type = 'whatsapp_send'
+              AND payload #>> '{navigation,kind}' = 'menu'
+              AND payload #>> '{payload,to}' = %s
+              AND ((payload #>> '{navigation,at}')::bigint, id) > (%s, %s)
+            LIMIT 1
+        """, (job["payload"]["payload"]["to"], nav["at"], job["id"]))
+        return bool(cur.fetchone())
+
+
 def _run_job(job: dict):
     try:
-        if job["job_type"] == JOB_POST_CONFIRM_MESSAGES:
+        if job["job_type"] == JOB_WHATSAPP_SEND and _superseded_prompt(job):
+            logger.info("Skipped superseded TT prompt")
+        elif job["job_type"] == JOB_POST_CONFIRM_MESSAGES:
             from app.whatsapp import queue_inbound_replies
             with queue_inbound_replies(f"job:{job['id']}"):
                 _dispatch_job(job["job_type"], job["payload"])

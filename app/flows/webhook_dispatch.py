@@ -4,6 +4,7 @@ The HTTP webhook supplies the action module, keeping conversation routing
 separate from ingress while preserving the existing patchable action seams.
 """
 
+import re
 from types import ModuleType
 
 from app.flows.admin_dispatch import handle_admin_message
@@ -15,6 +16,9 @@ def route_message(actions: ModuleType, sender: str, text: str | None, button: di
     if button and button.get("id") == "member:completion":
         from app.flows.member_forms import complete
         return complete(actions, sender, button.get("data") or {})
+    # Convert only bounded year replies into the existing private history command.
+    if button and (year := re.fullmatch(r"history_year_([0-9]{4})", button.get("id", ""))):
+        text, button = "MY HISTORY " + year[1], None
     raw_text = text.strip() if text else None
     if text:
         text = raw_text.upper()

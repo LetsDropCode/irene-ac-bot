@@ -1,7 +1,7 @@
 import os
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from fastapi import BackgroundTasks
 
@@ -10,6 +10,19 @@ from app.whatsapp_identity import observed_id
 
 
 class WhatsAppV27(unittest.TestCase):
+    @patch.object(whatsapp, "_send")
+    def test_year_picker_keeps_every_season_within_list_limits(self, send):
+        years = list(range(2026, 2001, -1))
+        selected = []
+        for offset in (0, 9, 18):
+            whatsapp.send_history_years("270001", years, offset)
+            rows = send.call_args.args[0]["interactive"]["action"]["sections"][0]["rows"]
+            self.assertLessEqual(len(rows), 10)
+            if offset < 18:
+                self.assertEqual(rows[-1]["id"], f"history_older_{offset + 9}")
+            selected.extend(int(row["title"]) for row in rows if row["id"].startswith("history_year_"))
+        self.assertEqual(selected, years)
+
     @patch.object(whatsapp, "PHONE_NUMBER_ID", "123")
     @patch.object(whatsapp, "WHATSAPP_TOKEN", "dummy")
     @patch("app.whatsapp.requests.post")
@@ -48,6 +61,7 @@ class WhatsAppV27(unittest.TestCase):
     @patch.object(webhook, "mark_inbound_message_processed")
     @patch.object(webhook, "_process_webhook_message", return_value={"status": "ok"})
     @patch.object(webhook, "register_inbound_message", side_effect=[True, False])
+    @patch.object(webhook, "get_cursor", new=MagicMock())
     def test_verified_dispatch(self, register, route, mark):
         msg = {"from": "270001", "from_user_id": "ZA.member", "type": "text",
                "text": {"body": "menu"}, "id": "wamid.1", "timestamp": "1234"}

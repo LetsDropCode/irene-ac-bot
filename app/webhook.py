@@ -1,5 +1,6 @@
 import os
 import hashlib
+from contextlib import nullcontext
 import hmac
 import json
 import logging
@@ -10,6 +11,7 @@ from time import perf_counter
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
+from app.db import get_cursor
 from app.services.progress_formatter import distance_order
 from app.whatsapp import acknowledge_inbound
 from app.whatsapp_identity import observed_id, remember_identity
@@ -48,6 +50,7 @@ from app.flows.submission_state import (
 )
 from app.flows.webhook_dispatch import route_message
 from app.whatsapp import (
+    send_history_years, send_reply_buttons,
     _send_direct,
     queue_inbound_replies,
     send_image,
@@ -405,7 +408,13 @@ def send_user_profile(sender: str, member: dict):
     send_profile_buttons(sender, body, overview=True)
 
 
-def send_user_progress(sender: str, member: dict):
+def send_user_progress(sender: str, member: dict, *, details=False):
+    if not details:
+        summary = format_progress(member, get_user_profile(member["id"]), compact=True)
+        send_reply_buttons(sender, summary + monthly_goal_suffix(member["id"]), [
+            ("progress_details", "View more"), ("menu_history", "My history"), ("back_menu", "Menu")
+        ])
+        return
     data = get_user_profile(member["id"])
     send_text(sender, f"{format_progress(member, data)}{monthly_goal_suffix(member['id'])}\n\n"
               "MY STREAK · MY GOAL · MY RECAP · MY SEASON · MY HISTORY · MENU")
@@ -455,17 +464,14 @@ def send_member_season(sender: str, member: dict, year=None):
     send_text(sender, format_season_summary(get_season_summary(member["id"], year)))
 
 
-def send_member_history(sender: str, member: dict, year=None, page=1):
+def send_member_history(sender: str, member: dict, year=None, page=1, *, offset=0):
     if year is None:
         years = get_member_seasons(member["id"])
         if not years:
             send_text(sender, "📚 Your first TT check-in or completed result will appear here. "
                       "Send HOW TT WORKS to get started.")
             return
-        # Text keeps every historical year accessible without list-row limits.
-        send_text(sender, "📚 *Your TT seasons*\n\n" + "\n".join(
-            f"• {value} — send MY HISTORY {value}" for value in years
-        ) + "\n\nMY SEASON — current season · MY PBS — all-time personal bests")
+        send_history_years(sender, years, offset if 0 <= offset < len(years) else 0)
         return
     rows, has_more = get_member_history(member["id"], year, page)
     send_text(sender, format_history(year, page, rows, has_more))
@@ -954,6 +960,19 @@ def extract_whatsapp_message(payload: dict):
         return None, None, None, None
 
 
+def _navigation(msg, text, button):
+    timestamp = str(msg.get("timestamp", ""))
+    if not re.fullmatch(r"[0-9]{1,12}", timestamp):
+        return None
+    command = (text or "").strip().upper()
+    key = (button or {}).get("id")
+    if is_help_command(command) or key == "back_menu":
+        return {"kind": "menu", "at": int(timestamp)}
+    if resolve_menu_action(command) == "SUBMIT" or key == "menu_submit":
+        return {"kind": "submit", "at": int(timestamp)}
+    return None
+
+
 def process_webhook_payload(payload: dict, background_tasks: BackgroundTasks, *, verified=False):
     started = perf_counter()
     message_id, sender, text, button = extract_whatsapp_message(payload)
@@ -970,6 +989,17 @@ def process_webhook_payload(payload: dict, background_tasks: BackgroundTasks, *,
         if (value.get("metadata") or {}).get("phone_number_id") != PHONE_NUMBER_ID:
             return {"status": "ignored"}
 
+    navigation = _navigation(msg, text, button) if verified else None
+    # Serialize routing across replicas, releasing the transaction before
+    # network delivery. Separate phones do not share a global queue.
+    with get_cursor() if verified else nullcontext() as lock:
+        if verified:
+            lock.execute("SELECT pg_advisory_xact_lock(7321, hashtext(%s))", (sender,))
+        return _route_inbound(message_id, sender, text, button, background_tasks, started,
+                              value if verified else None, navigation)
+
+
+def _route_inbound(message_id, sender, text, button, background_tasks, started, value, navigation):
     if message_id and not register_inbound_message(message_id, sender):
         logger.info(
             "Duplicate WhatsApp message ignored: id=%s from=%s",
@@ -980,11 +1010,12 @@ def process_webhook_payload(payload: dict, background_tasks: BackgroundTasks, *,
 
     try:
         business_id = None
-        if verified and message_id:
+        if value is not None and message_id:
+            msg = value["messages"][0]
             business_id = observed_id(value, msg)
             if os.getenv("WHATSAPP_READ_RECEIPTS_ENABLED", "true").lower() == "true":
                 background_tasks.add_task(acknowledge_inbound, message_id, msg.get("timestamp"))
-        with queue_inbound_replies(message_id) as reply_job_ids:
+        with queue_inbound_replies(message_id, navigation=navigation) as reply_job_ids:
             result = _process_webhook_message(
                 sender,
                 text,

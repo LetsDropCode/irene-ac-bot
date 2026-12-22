@@ -2,6 +2,7 @@
 
 from types import ModuleType
 from app.flows import member_forms
+import re
 from app.flows.season_flow import handle_season_message
 
 
@@ -304,6 +305,9 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
             return {"status": "onboarding_await_visibility"}
         return member_forms.welcome(actions, sender, private)
 
+    if button and (older := re.fullmatch(r"history_older_([0-9]{1,4})", button.get("id", ""))):
+        actions.send_member_history(sender, member, offset=int(older[1]))
+        return {"status": "member_history"}
     season_result = handle_season_message(actions, sender, member, text if not button else None, menu_action)
     if season_result is not None:
         return season_result
@@ -319,6 +323,10 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
         elif menu_action == "EDIT_CHAT" or not member_forms.offer(sender, "edit"):
             actions.send_profile_buttons(sender, "Choose what to change. Send PRIVACY for sharing options.")
         return {"status": "profile"}
+
+    if menu_action == "PROGRESS_DETAILS":
+        actions.send_user_progress(sender, member, details=True)
+        return {"status": "progress_details"}
 
     if menu_action == "PROGRESS":
         actions.send_user_progress(sender, member)

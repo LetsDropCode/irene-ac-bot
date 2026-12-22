@@ -519,6 +519,74 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
         self.assertTrue(all(statuses[job_id] == "PENDING" for job_id in backlog + [coaching]))
         self.assertTrue(all(statuses[job_id] == "DONE" for job_id in replies))
 
+    def test_concurrent_webhooks_serialize_only_the_same_phone(self):
+        from threading import Event
+        from fastapi import BackgroundTasks
+
+        entered, release, waiting = Event(), Event(), Event()
+        sequence = []
+
+        def route(sender, text, button, tasks):
+            sequence.append(text)
+            if text == "submit":
+                entered.set()
+                self.assertTrue(release.wait(5))
+            return {"status": "ok"}
+
+        def request(phone, text):
+            msg = {"id": "wamid." + text, "timestamp": "12345", "from": phone,
+                   "type": "text", "text": {"body": text}}
+            value = {"metadata": {"phone_number_id": "123"}, "messages": [msg]}
+            if text == "menu":
+                waiting.set()
+            return webhook.process_webhook_payload({"entry": [{"changes": [{"value": value}]}]},
+                                                   BackgroundTasks(), verified=True)
+
+        with patch.object(webhook, "PHONE_NUMBER_ID", "123"), patch.object(
+                webhook, "_process_webhook_message", side_effect=route), ThreadPoolExecutor(3) as pool:
+            first = pool.submit(request, "270001", "submit")
+            self.assertTrue(entered.wait(3))
+            second = pool.submit(request, "270001", "menu")
+            try:
+                self.assertTrue(waiting.wait(2))
+                pool.submit(request, "270002", "help").result(3)
+                self.assertFalse(second.done())
+            finally:
+                release.set()
+            first.result(3)
+            second.result(3)
+        self.assertEqual(sequence, ["submit", "help", "menu"])
+
+    def test_direct_reply_order_across_workers_and_recipients(self):
+        q = job_queue_service
+        first, second, other = [
+            q.enqueue_whatsapp_text(phone, key, "outbound:" + key)
+            for phone, key in [("270001", "one"), ("270001", "two"), ("270002", "other")]
+        ]
+        self.assertIsNone(q._claim_next_job([second]))
+        claimed = q._claim_next_job([first])
+        self.assertIsNone(q._claim_next_job([second]))
+        self.assertEqual(q._claim_next_job()["id"], other)
+        with patch("app.whatsapp._send_direct", return_value=True):
+            q._run_job(claimed)
+        self.assertEqual(q._claim_next_job([second])["id"], second)
+
+    def test_reversed_navigation_ignores_only_superseded_prompt(self):
+        q = job_queue_service
+        def insert(kind, at, phone="270001"):
+            return q.enqueue_whatsapp_send({"to": phone, "type": "text", "text": {"body": kind}},
+                dedupe_key=f"outbound:{phone}:{kind}:{at}", navigation={"kind": kind, "at": at})
+        insert("menu", 500)
+        insert("submit", 499)
+        insert("submit", 501)
+        insert("submit", 499, "270002")
+        insert("submit", 502)
+        insert("menu", 502)
+        with patch("app.whatsapp._send_direct", return_value=True) as send:
+            q.run_due_jobs(10)
+        self.assertEqual([c.args[0]["text"]["body"] for c in send.call_args_list],
+                         ["menu", "submit", "menu"])
+
     def test_immediate_reply_claim_respects_locks_type_retry_time_and_attempts(self):
         running = job_queue_service.enqueue_whatsapp_text("2771", "Already claimed")
         self.assertEqual(job_queue_service._claim_next_job()["id"], running)

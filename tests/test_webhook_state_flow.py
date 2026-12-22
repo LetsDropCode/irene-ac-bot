@@ -249,6 +249,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(webhook_module, "ADMIN_NUMBERS", frozenset({"27722135094"}))
             )
             patch_names = [
+                "get_cursor",
                 "send_image",
                 "send_text",
                 "send_season_welcome_once",
@@ -260,6 +261,8 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
                 "send_participation_buttons",
                 "send_leaderboard_visibility_buttons",
                 "send_profile_buttons",
+                "send_reply_buttons",
+                "send_history_years",
                 "send_both_submission_buttons",
                 "send_main_menu_list",
                 "send_leaderboard_menu_list",
@@ -862,6 +865,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
 
         with ExitStack() as stack:
             patch_names = [
+                "get_cursor",
                 "send_text",
                 "send_season_welcome_once",
                 "send_onboarding_next_steps",
@@ -872,6 +876,8 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
                 "send_participation_buttons",
                 "send_leaderboard_visibility_buttons",
                 "send_profile_buttons",
+                "send_reply_buttons",
+                "send_history_years",
                 "send_both_submission_buttons",
                 "send_main_menu_list",
                 "send_leaderboard_menu_list",
@@ -2060,6 +2066,21 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("your PB rankings", sent)
         self.assertIn("4km — #12 · PB 27:41", sent)
 
+    async def test_progress_details_and_year_replies(self):
+        result, mocks, _ = await self.call_webhook(
+            button_payload(button_id="progress_details"),
+            get_user_profile={"total_runs": 6, "pbs": [{"distance_text": "4", "best_seconds": 1661}]},
+        )
+        self.assertEqual(result["status"], "progress_details")
+        self.assertIn("All-time PBs", mocks["send_text"].call_args.args[1])
+        with patch.object(webhook_module, "get_member_history", return_value=([], False)) as read:
+            result, _, _ = await self.call_webhook(button_payload(button_id="history_year_2025"))
+            self.assertEqual(result["status"], "member_history")
+            read.assert_called_once_with(42, 2025, 1)
+        with patch.object(webhook_module, "get_member_seasons", return_value=list(range(2025, 2004, -1))):
+            _, mocks, _ = await self.call_webhook(button_payload(button_id="history_older_9"))
+            self.assertEqual(mocks["send_history_years"].call_args.args[2], 9)
+
     async def test_progress_command_sends_personal_progress(self):
         result, mocks, _ = await self.call_webhook(
             text_payload(body="MY PROGRESS"),
@@ -2081,7 +2102,8 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result, {"status": "progress"})
-        sent = mocks["send_text"].call_args.args[1]
+        sent = mocks["send_reply_buttons"].call_args.args[1]
+        self.assertNotIn("All-time PBs", sent)
         self.assertIn("Lindsay, your progress", sent)
         self.assertIn("Latest: 4 km — 27:41", sent)
 
@@ -2097,7 +2119,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result, {"status": "progress"})
-        mocks["send_text"].assert_called_once()
+        mocks["send_reply_buttons"].assert_called_once()
 
     async def test_shop_menu_selection_sends_shop_link(self):
         result, mocks, _ = await self.call_webhook(

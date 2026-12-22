@@ -27,9 +27,9 @@ _inbound_delivery = ContextVar("inbound_delivery", default=None)
 
 
 @contextmanager
-def queue_inbound_replies(message_id: str | None):
+def queue_inbound_replies(message_id: str | None, *, navigation=None):
     """Collect durable reply IDs and give messages stable keys across retries."""
-    state = {"message_id": message_id, "sequence": 0, "job_ids": []}
+    state = {"navigation": navigation, "message_id": message_id, "sequence": 0, "job_ids": []}
     token = _inbound_delivery.set(state)
     try:
         yield state["job_ids"]
@@ -93,7 +93,8 @@ def _send(payload: Dict[str, Any]) -> bool:
         dedupe_key = f"outbound:{state['message_id']}:{sequence}:{payload_hash}"
     from app.services.job_queue_service import enqueue_whatsapp_send
 
-    job_id = enqueue_whatsapp_send(payload, dedupe_key=dedupe_key)
+    options = {"navigation": state["navigation"]} if state and state.get("navigation") else {}
+    job_id = enqueue_whatsapp_send(payload, dedupe_key=dedupe_key, **options)
     if job_id is None:
         raise RuntimeError("Could not queue WhatsApp reply")
     if state:
@@ -513,7 +514,7 @@ def send_admin_date_calendar(to: str, member_name: str, flow_token: str) -> bool
     })
 
 
-def send_admin_submission_buttons(to: str, body: str, choices: list[tuple[str, str]]) -> bool:
+def send_reply_buttons(to: str, body: str, choices: list[tuple[str, str]]) -> bool:
     return _send({
         "messaging_product": "whatsapp", "to": to, "type": "interactive",
         "interactive": {
@@ -524,6 +525,9 @@ def send_admin_submission_buttons(to: str, body: str, choices: list[tuple[str, s
             ]},
         },
     })
+
+
+send_admin_submission_buttons = send_reply_buttons
 
 
 def send_admin_member_center_buttons(to: str, body: str) -> bool:
@@ -882,6 +886,15 @@ def send_member_form(to, flow_id, token, data):
             }},
         },
     })
+
+
+def send_history_years(to, years, offset):
+    page = years[offset:offset + 10]
+    more = len(years) > offset + 10
+    rows = [(f"history_year_{y}", str(y), f"See your {y} TT history") for y in page[:9 if more else 10]]
+    if more:
+        rows.append((f"history_older_{offset + 9}", "Older years", "Show earlier seasons"))
+    return _member_list(to, "Choose year", "📚 *Your TT history*\nChoose a year or send MY HISTORY " + str(page[0]) + ".", rows)
 
 
 def _member_list(to, title, body, rows):
