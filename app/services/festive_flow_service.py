@@ -132,6 +132,40 @@ def load_session(cur, token, actor=None):
     return session
 
 
+def prepare_edit(token, actor):
+    """Limit the published Host Flow to the authorized run and details screens."""
+    with get_cursor() as cur:
+        session = load_session(cur, token, actor)
+        state = session["state"]
+        if session["kind"] not in {"ADMIN", "MANAGE"} or state["screen"] != "DETAILS":
+            raise domain.FestiveError("Select the run again to edit it.")
+        selected = state["selected"]
+        day = selected["day"]
+        cur.execute(
+            """SELECT state->'checkpoint' AS checkpoint FROM festive_run_sessions
+               WHERE member_id=%s AND kind=%s AND expires_at>now()
+               AND state->'selected'->>'day'=%s AND state->'selected'->>'revision'=%s
+               AND state ? 'checkpoint'
+               ORDER BY (state->'checkpoint'->>'at')::timestamptz DESC LIMIT 1""",
+            (actor, session["kind"], day, str(selected["revision"])),
+        )
+        prior = cur.fetchone()
+        if prior:
+            state["data"].update(prior["checkpoint"]["values"])
+            state["data"]["summary"] += " Restored your last review."
+        if selected.get("pending_review"):
+            state["data"]["summary"] += (
+                " Saving as a draft removes this run from review."
+            )
+        state["native_edit"] = True
+        state["history"] = []
+        cur.execute(
+            "UPDATE festive_run_sessions SET state=%s, receipts='{}' WHERE token_hash=%s",
+            (Json(state), session["token_hash"]),
+        )
+        return day
+
+
 def exchange(request, actor=None):
     if request.get("action") == "ping":
         return {"version": "4.0", "data": {"status": "active"}}
@@ -139,6 +173,12 @@ def exchange(request, actor=None):
     with get_cursor() as cur:
         session = load_session(cur, token, actor)
         state = session["state"]
+        if state.get("native_edit") and state["screen"] != "DONE":
+            selected = state["selected"]
+            row = domain.slot(cur, selected["day"])
+            if session["kind"] != "ADMIN":
+                domain.require_lead(cur, session["member_id"], row)
+            domain.check_revision(row, selected["revision"])
         if request.get("action") == "INIT":
             if state["screen"] == "CHOOSE":
                 state = selection_view(cur, session)
@@ -156,6 +196,12 @@ def exchange(request, actor=None):
             raise domain.FestiveError("Invalid form action.")
         if request.get("action") == "BACK":
             history = state.get("history", [])
+            if state.get("native_edit") and not history:
+                return {
+                    "version": "4.0",
+                    "screen": state["screen"],
+                    "data": state["data"],
+                }
             updated = history[-1] if history else selection_view(cur, session)
             if updated["screen"] == "CHOOSE":
                 updated = selection_view(cur, session)
@@ -233,6 +279,22 @@ def exchange(request, actor=None):
                 updated["history"] = state.get("history", []) + [previous]
             else:
                 updated["history"] = state.get("history", [])
+        if state.get("native_edit"):
+            updated["native_edit"] = True
+            if updated["screen"] == "DONE":
+                updated["history"] = []
+            elif updated["screen"] == "REVIEW" and state["screen"] == "DETAILS":
+                # Only a validated Review exchange carries the form's input values.
+                updated["checkpoint"] = {
+                    "at": domain.now().isoformat(),
+                    "values": {
+                        k: v
+                        for k, v in data.items()
+                        if k in DETAIL_FIELDS + ["save_mode"]
+                    },
+                }
+            elif "checkpoint" in state:
+                updated["checkpoint"] = state["checkpoint"]
         revision_number = session["revision"] + 1
         updated["data"]["revision"] = str(revision_number)
         response = {"version": "4.0", **{k: updated[k] for k in ("screen", "data")}}
@@ -302,7 +364,7 @@ def admin_view(row, selected):
 
 
 def details_view(row, selected):
-    d = row.get("draft") or {}
+    d = row.get("draft") or row.get("published") or {}
     fields = {k: d.get(k, "") for k in DETAIL_FIELDS}
     fields["distances"] = ", ".join(d.get("distances", []))
     fields["walkers_welcome"] = "yes" if d.get("walkers_welcome") else "no"
@@ -311,7 +373,7 @@ def details_view(row, selected):
         **view(
             "DETAILS",
             **fields,
-            summary=f"{row['run_date']} · For approval, enter meeting point, start time, distances and route notes. Other details are optional. Return with HOST.",
+            summary=f"{row['run_date']} · For approval, enter meeting point, start time, distances and route notes. Other details are optional.",
             save_mode="draft",
         ),
         "selected": selected,
@@ -445,7 +507,7 @@ def advance(cur, session, data):
                 "COMPLETED",
             }:
                 raise domain.FestiveError("This run can no longer be edited.")
-            if kind != "ADMIN" and row.get("approval_status") == "PENDING":
+            if row.get("approval_status") == "PENDING":
                 selected["pending_review"] = True
             return details_view(row, selected)
         if action == "rsvp":
@@ -548,6 +610,8 @@ def advance(cur, session, data):
             summary = (
                 "Details submitted for admin review."
                 if selected["submit"]
+                else "Draft saved. Send FESTIVE ADMIN to return."
+                if kind == "ADMIN"
                 else "Draft saved. Send HOST to finish later."
             )
         elif op == "rsvp":

@@ -400,6 +400,121 @@ class CaptainUXIntegrationTests(unittest.TestCase):
         self.assertEqual(row["published"]["start_time"], "06:00")
         self.assertEqual(row["approval_status"], "PENDING")
 
+    def open_native_edit(self, admin=False):
+        if admin:
+            self.open_run()
+            self.pick("edit")
+        else:
+            self.send("HOST", who=1)
+            self.send(key="festive:resume:" + base.DAY, who=1)
+        params = self.messages[-1]["interactive"]["action"]["parameters"]
+        self.assertEqual(params["flow_id"], "host-test")
+        self.assertEqual(params["flow_action"], "data_exchange")
+        token = params["flow_token"]
+        response = flow.exchange({"flow_token": token, "action": "INIT"})
+        self.assertEqual(response["screen"], "DETAILS")
+        return token, response
+
+    @patch.dict(
+        os.environ,
+        {
+            "FESTIVE_FLOWS_READY": "true",
+            "FESTIVE_HOST_FLOW_ID": "host-test",
+            "FESTIVE_FLOW_PRIVATE_KEY_PATH": "test",
+        },
+    )
+    def test_native_review_private_until_confirmed(self):
+        self.published()
+        token, r = self.open_native_edit()
+        edited = dict(base.DETAILS, start_time="08:15", save_mode="submit")
+        review = self.step(token, r, **edited)
+        self.assertEqual(review["screen"], "REVIEW")
+        admin_token, admin_view = self.open_native_edit(True)
+        self.assertEqual(admin_view["data"]["start_time"], "06:00")
+        self.assertEqual(self.step(token, review, confirm=True)["screen"], "DONE")
+        row = self.call(base.s.calendar, self.admin, admin=True)[0]
+        self.assertEqual(row["approval_status"], "PENDING")
+        self.assertEqual(row["published"]["start_time"], "06:00")
+        with self.assertRaises(base.s.FestiveError):
+            self.step(admin_token, admin_view, **edited)
+        _, fresh = self.open_native_edit(True)
+        self.assertEqual(fresh["data"]["start_time"], "08:15")
+
+    @patch.dict(
+        os.environ,
+        {
+            "FESTIVE_FLOWS_READY": "true",
+            "FESTIVE_HOST_FLOW_ID": "host-test",
+            "FESTIVE_FLOW_PRIVATE_KEY_PATH": "test",
+        },
+    )
+    def test_native_prefilled_host_and_admin(self):
+        self.published()
+        values = dict(
+            base.DETAILS,
+            title="Park run",
+            route_url="https://example.org/route",
+            pace_information="Social",
+            coffee_arrangements="yes",
+        )
+        self.call(base.s.save_details, self.lead, base.DAY, values)
+        for admin_role in (False, True):
+            token, r = self.open_native_edit(admin_role)
+            for k in flow.DETAIL_FIELDS:
+                self.assertEqual(r["data"][k], values[k])
+            r = flow.exchange({"flow_token": token, "action": "BACK"})
+            self.assertEqual(r["screen"], "DETAILS")
+            changed = dict(values, start_time="07:15" if admin_role else "06:15")
+            r = self.step(token, r, **changed, save_mode="draft")
+            self.assertEqual(r["screen"], "REVIEW")
+            r = flow.exchange({"flow_token": token, "action": "BACK"})
+            self.assertEqual(r["data"]["start_time"], changed["start_time"])
+            token, r = self.open_native_edit(admin_role)
+            self.assertEqual(r["data"]["start_time"], changed["start_time"])
+            self.assertEqual(
+                self.call(base.s.calendar, self.admin, admin=True)[0]["draft"][
+                    "start_time"
+                ],
+                values["start_time"],
+            )
+            r = self.step(token, r, **changed, save_mode="draft")
+            self.assertEqual(self.step(token, r, confirm=True)["screen"], "DONE")
+            values = changed
+            row = self.call(base.s.calendar, self.admin, admin=True)[0]
+            self.assertEqual(row["draft"]["start_time"], values["start_time"])
+            self.assertEqual(row["published"]["start_time"], "06:00")
+
+    @patch.dict(
+        os.environ,
+        {
+            "FESTIVE_FLOWS_READY": "true",
+            "FESTIVE_HOST_FLOW_ID": "host-test",
+            "FESTIVE_FLOW_PRIVATE_KEY_PATH": "test",
+        },
+    )
+    def test_native_edit_access_and_fallback(self):
+        self.published()
+        self.send("MY HOSTS", who=1)
+        self.send("1", who=1)
+        self.send("1", who=1)
+        token = chat.chat_state(self.lead)["token"]
+        self.assertEqual(self.messages[-1]["interactive"]["type"], "flow")
+        with self.assertRaises(base.s.FestiveError):
+            flow.exchange({"flow_token": token, "action": "INIT"}, self.cohost)
+        self.send("FESTIVE SIMPLE", who=1)
+        self.send("1", who=1)
+        self.send("07:30", who=1)
+        self.assertEqual(
+            self.call(base.s.calendar, self.admin, admin=True)[0]["draft"][
+                "start_time"
+            ],
+            "07:30",
+        )
+        admin_token, _ = self.open_native_edit(True)
+        self.call(base.s.save_details, self.lead, base.DAY, base.DETAILS)
+        with self.assertRaises(base.s.FestiveError):
+            flow.exchange({"flow_token": admin_token, "action": "INIT"})
+
     def test_host_autosave_resume_and_submit_essentials(self):
         from app.flows import help_flow
 
@@ -426,6 +541,7 @@ class CaptainUXIntegrationTests(unittest.TestCase):
             self.sql("UPDATE festive_run_sessions SET expires_at=now()")
             self.sql("DELETE FROM festive_chat_sessions")
             self.assertIn("1 of 4", send("HOST")["body"])
+            send("FESTIVE SIMPLE")
             self.assertEqual(send("1")["editing"]["start_time"], "06:15")
             self.assertEqual(send("7")["screen"], "DETAILS")
             for text in ("2", "Main gate", "3", "5km", "4", "One park loop"):
@@ -433,6 +549,7 @@ class CaptainUXIntegrationTests(unittest.TestCase):
             self.assertIn("4 of 4", state["body"])
             self.assertEqual(send("6"), {})
             send("HOST")
+            send("FESTIVE SIMPLE")
             self.assertEqual(send("1")["editing"]["route_description"], "One park loop")
             self.assertEqual(send("7")["screen"], "REVIEW")
             self.assertEqual(send("1")["screen"], "DONE")
