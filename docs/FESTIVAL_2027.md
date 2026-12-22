@@ -8,8 +8,7 @@ Keep option IDs aligned with SLOTS and ROLES in app/flows/festival_volunteers.py
 
 Try VOLUNTEER 1,2 3,4 or submit the checkboxes. Review and confirm in chat within
 30 minutes. MY VOLUNTEER shows the saved choices. Repeat to replace them or
-send VOLUNTEER WITHDRAW and confirm removal. Registration closes after
-22 March in South Africa. Choices are preferences only.
+send VOLUNTEER WITHDRAW and confirm removal. Closing time follows the schedule set by the committee. Choices are preferences only.
 
 ## Private organiser roster
 
@@ -110,7 +109,7 @@ sent automatically. Test with Test Alex before opening registration.
 
 ## Recruitment dashboard and search
 
-The GM and other committee members can open the [read-only web dashboard](https://web-production-5cec.up.railway.app/festival).
+The GM and other committee members can open the [committee dashboard](https://web-production-5cec.up.railway.app/festival).
 Send VOLUNTEER WEB to the bot and enter the private code within five minutes.
 Requesting a new code invalidates the previous unused code. Sessions last four
 hours. Sign out after use. Do not forward the code or share contact details.
@@ -132,7 +131,7 @@ Positions count each assignment against its enabled shift. General duties
 are listed separately. Vacancies are the sum of missing people per enabled shift.
 No configured shifts means there are no targets to measure yet.
 
-Make changes in WhatsApp. The dashboard reads the same Railway PostgreSQL
+Change assignments and configuration in WhatsApp or on the web. Both read the same Railway PostgreSQL
 records every 15 seconds while visible, on returning to the tab and on Refresh.
 The last update is shown in SAST. If a refresh fails, check the warning and
 retry before using the totals. WhatsApp messages are snapshots. Request a
@@ -141,3 +140,46 @@ new status after changes.
 To rehearse, add a test shift requiring two people. Open VOLUNTEER TEST WEB,
 assign Test Alex in VOLUNTEER ADMIN TEST and refresh. Check one place remains.
 Remove that duty and check both places reopen. The official roster stays separate.
+
+## Web management, history and exports
+
+Sign in again with VOLUNTEER WEB or VOLUNTEER TEST WEB. The four committee
+numbers can now edit. Check **Official** or **Practice** before confirming.
+The bot and website share one PostgreSQL roster per mode. After a web save,
+request a new WhatsApp status or MY DUTY to see the latest details. No automatic
+assignment messages are sent. An older screen can be rejected after another edit.
+Close the panel, refresh and review the latest values before trying again.
+
+- **Overview** tracks enabled positions, race and registration countdowns,
+  signups and withdrawals by preference and attention items. The denominator
+  excludes general duties. Red indicates below half, amber a remaining gap
+  and green a staffed shift.
+- **Volunteers** supports name, ID, phone, availability, preference, shift and
+  assignment filters. Select a name to show contact details and change duties.
+  Contact numbers are masked visually. Authorised browsers receive the full data.
+- **Duties** creates named roles and shifts under the seven signup categories.
+  Select a duty for staffing, candidate matches, details, edits and enable/disable.
+  Preferred candidates appear before alternatives. Check agreement before assigning
+  outside preferences. The bot rechecks capacity, availability and conflicts.
+- **Vacancies** lists open places. **Setup** changes registration dates or personal
+  signup details. Live signups are self-service only. Practice supports adding,
+  editing and withdrawing anonymous test entries. The simulated registration
+  window rehearses scheduling without restricting test entries. Access to the
+  practice environment itself follows the official opening date.
+- **Reports** downloads private Excel or PDF registers, allocations, individual
+  shift lists, vacancies, unassigned people, race-day sign-in sheets and history.
+  Contact details are included where needed. Avoid sharing the whole roster.
+- **History** shows a starting balance and subsequent changes in SAST. Earlier
+  changes cannot be recovered. Access and exports are logged with the last four
+  digits of the committee number. Include the history, simulated window and
+  dashboard access records in post-event cleanup.
+
+For a rehearsal, open the practice dashboard. Add a shift, add a test volunteer,
+assign them, then send VOLUNTEER TEST STATUS. Change the assignment in WhatsApp
+and refresh the dashboard. Check History and export a practice roster. Verify
+the official counts remain unchanged. Practice records are never copied to live.
+
+**Home** is the starting point for committee work. It shows priority vacancies,
+your coordinator shifts, items requiring attention and recent changes. Use the
+shortcuts to allocate volunteers, set registration dates, create shifts and
+download reports. **WhatsApp guide** shows commands for the selected environment.

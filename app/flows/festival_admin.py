@@ -191,6 +191,7 @@ def handle(actions, sender, button, text="", raw=""):
         practice = text.startswith("VOLUNTEER TEST SHIFT")
         key = "planhelp" if text == plan.command(practice) else "planedit"
     with get_cursor() as cur:
+        cur.execute("SELECT set_config('festival.editor',%s,true)",(sender[-4:],))
         if practice:
             body, rows = practice_screen(cur, key.removeprefix("test:"), sender, raw)
         elif key == "window" or key.startswith("apply:") or text.startswith(("VOLUNTEER WINDOW", "VOLUNTEER CLOSE")):

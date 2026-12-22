@@ -1,26 +1,24 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Festival Run · Irene Athletics Club</title>
-<link rel="stylesheet" href="/assets/festival.css"><script defer src="/assets/festival.js"></script></head>
+<title>Committee hub · Irene Festival Run</title>
+<link rel="stylesheet" href="/assets/festival.css?v=26"><script defer src="/assets/festival.js?v=26"></script></head>
 <body><header><div class="wrap row"><img src="/assets/irene-tree-logo.jpeg" alt="" width="46" height="46">
 <div><strong>Irene Athletics Club</strong><small>Festival Run · 22 March 2027</small></div><div class="spacer"></div>
 <button id="mode" hidden></button><button id="logout" hidden>Sign out</button></div></header>
 <main class="wrap">
-<section id="login" hidden><div class="eyebrow">Race operations</div><h1>Volunteer dashboard</h1>
+<section id="login" hidden><div class="eyebrow">Committee sign-in</div><h1>Festival Run committee hub</h1>
 <p>Send <b>VOLUNTEER WEB</b> to the Irene AC WhatsApp bot from an authorised number. Enter the private code within five minutes.</p>
 <form id="auth"><label for="code">One-time code</label><input autocomplete="one-time-code" id="code" required maxlength="24" spellcheck="false">
 <button class="primary">Sign in</button></form><p id="error" role="alert"></p></section>
 <div id="notice" role="status">Checking access…</div>
 <div id="board" hidden>
-<div class="row"><div><div id="scope" class="eyebrow"></div><h1>Volunteer recruitment</h1></div>
+<div class="row"><div><div id="scope" class="eyebrow"></div><h1>Race committee hub</h1></div>
 <div class="spacer"></div><div><button id="refresh">↻ Refresh</button><small id="updated"></small></div></div>
 <p id="window"></p><div id="metrics"></div>
-<section><div class="row"><h2>Shift coverage</h2><div class="spacer"></div>
-<label><input id="gaps" type="checkbox"> Vacancies only</label></div>
-<p id="note"></p><div id="shifts"></div></section>
-<section><div class="row"><h2>Volunteers <span id="total"></span></h2><div class="spacer"></div>
-<input type="search" id="query" aria-label="Search volunteers" placeholder="Name, phone or #ID">
-<select id="filter" aria-label="Assignment status"><option value="">All volunteers</option><option value="yes">Assigned</option><option value="no">Unassigned</option></select>
-<select id="shift" aria-label="Filter by shift"><option value="">All shifts</option></select></div>
-<div id="people"></div></section>
-</div></main></body></html>
+<nav class="row" id="tabs"></nav>
+<div id="tools" class="row"></div>
+<div id="content"></div>
+</div></main>
+<dialog id="panel"><div class="row"><strong id="badge"></strong><div class="spacer"></div><button id="dismiss">Close</button></div>
+<div id="detail"></div><p id="problem" role="alert"></p></dialog>
+</body></html>

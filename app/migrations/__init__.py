@@ -24,6 +24,7 @@ from app.migrations.versions import (
     v20261222_festival_practice,
     v20261222_festival_plan,
     v20261222_festival_dashboard,
+    v20261222_festival_history,
 )
 
 MIGRATIONS = (
@@ -49,6 +50,7 @@ MIGRATIONS = (
     v20261222_festival_practice,
     v20261222_festival_plan,
     v20261222_festival_dashboard,
+    v20261222_festival_history,
 )
 _MIGRATION_LOCK = 733120260106
 

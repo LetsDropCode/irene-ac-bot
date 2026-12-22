@@ -5,20 +5,20 @@ from pathlib import Path
 import re
 import secrets
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 from app.db import get_cursor
-from app.flows import festival_report, festival_window
+from app.flows import festival_report, festival_window, festival_web as web
 
 router = APIRouter(prefix="/festival", include_in_schema=False)
-COOKIE = "__Host-irene-festival"
+COOKIE = "__Host-irene-festival-editor"
 HEADERS = {"Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer",
            "X-Content-Type-Options": "nosniff",
            "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}
 
 
 def digest(value):
-    return hashlib.sha256(value.encode()).hexdigest()
+    return hashlib.sha256(("festival-editor-v1:"+value).encode()).hexdigest()
 
 
 def issue(actions, sender, practice=False):
@@ -63,6 +63,7 @@ def login(request: Request):
         row = cur.fetchone()
         if not row or not festival_window.committee(row["actor"]):
             return result({},401)
+        web.audit(cur,row["actor"],"Signed in",request.headers.get("X-Festival")=="practice")
         session = secrets.token_urlsafe(32)
         cur.execute("""INSERT INTO festival_dashboard_access_2027 VALUES (%s,%s,false,now()+interval '4 hours')""",
                     (digest(session),row["actor"]))
@@ -76,6 +77,9 @@ def logout(request: Request):
     if request.headers.get("X-Festival") != "1":
         return result({},403)
     with get_cursor() as cur:
+        sender = actor(cur,request)
+        if sender:
+            web.audit(cur,sender,"Signed out",request.headers.get("X-Festival-Mode")=="practice")
         cur.execute("DELETE FROM festival_dashboard_access_2027 WHERE digest=%s AND NOT login",
                     (digest(request.cookies.get(COOKIE,"")),))
     response = result({})
@@ -93,10 +97,56 @@ def actor(cur,request):
 @router.get("/data")
 def data(request: Request, practice: bool=False):
     with get_cursor(False) as cur:
+        consistent(cur)
         sender = actor(cur,request)
         if not sender:
             return result({},401)
         report = festival_report.snapshot(cur,practice)
         if report is None:
             return result({},403)
-        return result(report)
+        return result(web.enrich(cur,report,sender))
+
+
+def consistent(cur):
+    # Integration fixtures already own a transaction.
+    if not cur.connection.get_transaction_status():
+        cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+
+
+@router.post("/change")
+def update(request:Request, change:web.Change):
+    if request.headers.get("X-Festival") != ("practice" if change.practice else "official"):
+        return result({},403)
+    try:
+        with get_cursor() as cur:
+            sender=actor(cur,request)
+            if not sender:
+                return result({},401)
+            message=web.change(cur,sender,change)
+        return result(dict(message=message))
+    except ValueError as exc:
+        return result(dict(message=str(exc)),409)
+
+
+@router.post("/export")
+def export(request:Request,practice:bool,kind:str,fmt:str,shift:str=""):
+    from app.festival_exports import build, TITLES
+    if request.headers.get("X-Festival") != ("practice" if practice else "official"):
+        return result({},403)
+    try:
+        with get_cursor() as cur:
+            consistent(cur)
+            sender=actor(cur,request)
+            if not sender:
+                return result({},401)
+            report=festival_report.snapshot(cur,practice)
+            if not report:
+                return result({},403)
+            content=build(web.enrich(cur,report,sender),kind,shift,fmt)
+            web.audit(cur,sender,"Exported "+TITLES[kind]+" - "+fmt,practice)
+    except ValueError as exc:
+        return result(dict(message=str(exc)),400)
+    scope="practice" if practice else "official"
+    mime="application/pdf" if fmt=="pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    return Response(content,media_type=mime,headers={**HEADERS,
+                    "Content-Disposition":f'attachment; filename="festival-{scope}-{kind}.{fmt}"'})

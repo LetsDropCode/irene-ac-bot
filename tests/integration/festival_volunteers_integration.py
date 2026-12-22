@@ -8,6 +8,7 @@ from app.flows.festival_volunteers import process
 from app.migrations.versions import v20261222_festival_volunteers, v20261222_festival_duties
 from app.flows.festival_admin import screen, practice_screen
 from app.flows import festival_preview
+from app.migrations.versions import v20261222_festival_history
 from app.migrations.versions import v20261222_festival_practice, v20261222_festival_plan, v20261222_festival_dashboard
 from unittest.mock import patch
 from app.flows.festival_window import manage
@@ -28,6 +29,7 @@ class FestivalSignup(unittest.TestCase):
         v20261222_festival_duties.upgrade(cur)
         v20261222_festival_practice.upgrade(cur)
         v20261222_festival_plan.upgrade(cur)
+        v20261222_festival_history.upgrade(cur)
 
         def send(text="", button=None, mid=1):
             return process(cur, mid, text, button)
@@ -201,6 +203,71 @@ class FestivalSignup(unittest.TestCase):
                 self.assertEqual(client.get("/festival/data?practice=true").json()["vacancies"],1)
                 self.assertEqual(client.get("/festival/data").json()["vacancies"],0)
                 self.assertIn("1 vacancy",practice_screen(cur,"gaps:0")[0])
+                from io import BytesIO
+                from openpyxl import load_workbook
+                from app.festival_exports import TITLES
+                def fetch(test=True):
+                    return client.get("/festival/data",params={"practice":test}).json()
+                def post(d,action,code=200,**kw):
+                    r=client.post("/festival/change",headers={"X-Festival":"practice" if d["practice"] else "official"},
+                        json=dict(practice=d["practice"],revision=d["revision"],window=d["window"],action=action,**kw))
+                    self.assertEqual(r.status_code,code,r.text)
+                d=fetch()
+                live=fetch(False)
+                post(d,"schedule",target="close")
+                self.assertFalse(fetch()["start"])
+                self.assertEqual(fetch(False)["start"],live["start"])
+                d=fetch()
+                post(d,"schedule",target="202701010800:202703011700")
+                d=fetch()
+                fields=["NEW","3","6","10:00","10:30","11:30","2","Clean up","Gate 4",editor,"Collect cups"]
+                post(d,"shift",fields=fields)
+                post(d,"shift",409,fields=fields)
+                d=fetch()
+                self.assertIn("Clean up",practice_screen(cur,"info:@3")[0])
+                post(d,"toggle",target="@3")
+                self.assertIn("@3",[s["id"] for s in fetch()["disabled"]])
+                post(fetch(),"toggle",target="@3")
+                d=fetch()
+                post(d,"signup",slots=["3"],roles=["6"])
+                d=fetch()
+                who=max(d["people"],key=lambda p:p["id"])
+                args=dict(member=who["id"],version=who["revision"],slot=3,target="@3")
+                post(d,"assign",**args)
+                self.assertIn("Clean up",practice_screen(cur,"view:"+str(who["id"]))[0])
+                post(d,"assign",409,**args)
+                self.assertEqual(fetch(False)["shifts"],live["shifts"])
+                self.assertIn("Assignment",[r["kind"] for r in fetch()["events"] if r["channel"]=="Web"])
+                for kind in TITLES:
+                    for fmt in ("xlsx","pdf"):
+                        res=client.post("/festival/export",params=dict(practice=True,kind=kind,fmt=fmt,shift="@3"),
+                                        headers={"X-Festival":"practice"})
+                        self.assertEqual(res.status_code,200,(kind,fmt,res.content[:200]))
+                        if fmt=="xlsx":
+                            book=load_workbook(BytesIO(res.content))
+                            self.assertIn("PRACTICE ONLY",book.active["A1"].value)
+                        else:
+                            self.assertTrue(res.content.startswith(b"%PDF"))
+                post(fetch(),"withdraw",member=who["id"],version=who["revision"]+1)
+                self.assertIn("Withdrawal",[r["kind"] for r in fetch()["events"]])
+                self.assertEqual(client.post("/festival/change",json=dict(action="schedule",practice=True,
+                                 revision=1,window=1,target="close")).status_code,403)
+                post(live,"shift",fields=fields)
+                self.assertIn("Clean up",screen(cur,"info:@2")[0])
+                post(fetch(False),"assign",member=1,version=next(p["revision"] for p in live["people"] if p["id"]==1),
+                     slot=2,target="0")
+                self.assertIn("No duties",send("MY DUTY")[0])
+                self.assertEqual(fetch(False)["filled"],0)
+                cur.execute("UPDATE members SET phone=%s WHERE id=2",(editor,))
+                post(fetch(False),"signup",409,member=1,version=1,roles=["1"],slots=["1"])
+                post(fetch(False),"signup",409,roles=["1"],slots=["1"])
+                post(fetch(False),"schedule",target="202001010800:202703211700")
+                post(fetch(False),"signup",roles=["1"],slots=["1"])
+                own=fetch(False)
+                self.assertEqual(own["me"],2)
+                self.assertIn("Registration",send("MY VOLUNTEER",mid=2)[0])
+                post(own,"withdraw",member=2,version=next(p["revision"] for p in own["people"] if p["id"]==2))
+                self.assertIn("No confirmed",send("MY VOLUNTEER",mid=2)[0])
                 with patch.dict(os.environ,FESTIVAL_2027_COMMITTEE=""):
                     self.assertEqual(client.get("/festival/data").status_code,401)
                 self.assertEqual(client.post("/festival/logout",headers={"X-Festival":"1"}).status_code,200)

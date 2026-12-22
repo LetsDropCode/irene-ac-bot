@@ -17,9 +17,10 @@ def committee(sender):
     }
 
 
-def read(cur, *, edit=False):
+def read(cur, *, edit=False, practice=False):
+    table = "festival_test_window_2027" if practice else "festival_window_2027"
     lock = "FOR UPDATE" if edit else "FOR SHARE"
-    cur.execute("SELECT opens, closes, revision, clock_timestamp() AS instant FROM festival_window_2027 " + lock)
+    cur.execute(f"SELECT opens, closes, revision, clock_timestamp() AS instant FROM {table} " + lock)
     row = cur.fetchone()
     start, end = row["opens"], row["closes"]
     if not start or row["instant"] >= end:
@@ -29,8 +30,9 @@ def read(cur, *, edit=False):
     return active, ("Registration open " if active else "Registration scheduled ") + times, row
 
 
-def manage(cur, key, text):
-    _, status, row = read(cur, edit=True)
+def manage(cur, key, text, practice=False):
+    table = "festival_test_window_2027" if practice else "festival_window_2027"
+    _, status, row = read(cur, edit=True, practice=practice)
     rev = row["revision"]
     if key.startswith("apply:"):
         match = re.fullmatch(r"apply:([0-9]+):(close|[0-9]{12}:[0-9]{12})", key)
@@ -56,6 +58,6 @@ def manage(cur, key, text):
         change = (f"Replace the schedule with {start:%d %b %Y %H:%M} to {end:%d %b %Y %H:%M} SAST?"
                   + (" Registration will open immediately." if start <= row["instant"] else ""))
     if key.startswith("apply:"):
-        cur.execute("UPDATE festival_window_2027 SET opens=%s, closes=%s, revision=revision+1", (start, end))
-        return "Saved. " + read(cur)[1], [HOME]
+        cur.execute(f"UPDATE {table} SET opens=%s, closes=%s, revision=revision+1", (start, end))
+        return "Saved. " + read(cur,practice=practice)[1], [HOME]
     return status + "\n" + change, [(f"duty27:apply:{rev}:{value}", "Confirm schedule", "Update registration"), HOME]
