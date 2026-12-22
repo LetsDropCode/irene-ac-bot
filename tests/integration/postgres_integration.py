@@ -1072,6 +1072,9 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
             webhook, "ADMIN_NUMBERS", {sender}
         ), patch.object(webhook, "send_text") as send:
             self.assertEqual(admin_bulk.snapshot(sender, "retry"), ([], 0))
+            with cursor() as cur:
+                cur.execute("""UPDATE job_queue SET updated_at =
+                               TIMESTAMPTZ '2026-12-22 17:26:00+00' WHERE status='UNCERTAIN'""")
             with self.assertRaises(PermissionError):
                 admin.uncertain_deliveries(member["phone"])
             for text, button in [("JOBS UNCERTAIN", None), (None, {"id": "admin_jobs_uncertain"})]:
@@ -1080,6 +1083,7 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                 body = send.call_args.args[1]
                 self.assertIn("Reminder", body)
                 self.assertIn("Milestone", body)
+                self.assertIn("19:26", body)
                 self.assertNotIn(member["phone"], body)
             self.assertIn("No uncertain", admin.uncertain_deliveries(sender, 1))
 

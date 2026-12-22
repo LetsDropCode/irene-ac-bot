@@ -223,7 +223,7 @@ def uncertain_deliveries(sender, before=None):
                    CASE WHEN last_error='Worker interrupted during send'
                         THEN 'Interrupted' ELSE 'Unconfirmed response' END AS reason,
                    payload->>'member_id' AS member_id,
-                   (updated_at AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Johannesburg' AS held
+                   updated_at::timestamptz AT TIME ZONE 'Africa/Johannesburg' AS held
             FROM job_queue WHERE status='UNCERTAIN'
               AND job_type IN ('incomplete_submission_reminder', 'attendance_milestone')
               AND (%s IS NULL OR id < %s)
