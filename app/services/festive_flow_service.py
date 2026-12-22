@@ -50,6 +50,7 @@ def selection_view(cur, session):
             kind == "HOST"
             and row["status"] not in {"CANCELLED", "COMPLETED"}
             and len(row["hosts"]) < 2
+            and not any(h["member_id"] == actor for h in row["hosts"])
         ):
             roles = {h["host_role"] for h in row["hosts"]}
             label = "lead host" if "LEAD" not in roles else "co-host"
@@ -250,6 +251,34 @@ def exchange(request, actor=None):
         return response
 
 
+def autosave_host(token, actor, revision, values):
+    """Keep the session and its private draft at the same slot revision."""
+    with get_cursor() as cur:
+        session = load_session(cur, token, actor)
+        state = session["state"]
+        if (
+            session["kind"] not in {"HOST", "MANAGE"}
+            or state["screen"] != "DETAILS"
+            or str(session["revision"]) != str(revision)
+        ):
+            raise domain.FestiveError(
+                "This editor is out of date. Send HOST to resume."
+            )
+        selected = state["selected"]
+        row = domain.save_details(
+            cur, actor, selected["day"], values, revision=selected["revision"]
+        )
+        selected["revision"] = row["revision"]
+        selected.pop("pending_review", None)
+        next_revision = str(session["revision"] + 1)
+        state["data"].update(values, revision=next_revision, error="")
+        cur.execute(
+            "UPDATE festive_run_sessions SET state=%s, revision=revision+1 WHERE token_hash=%s",
+            (Json(state), session["token_hash"]),
+        )
+        return next_revision
+
+
 def current_row(cur, session, day):
     return next(
         (row for row in get_rows(cur, session) if str(row["run_date"]) == day), None
@@ -282,7 +311,7 @@ def details_view(row, selected):
         **view(
             "DETAILS",
             **fields,
-            summary=f"{row['run_date']} · Save unfinished details as a draft.",
+            summary=f"{row['run_date']} · For approval, enter meeting point, start time, distances and route notes. Other details are optional. Return with HOST.",
             save_mode="draft",
         ),
         "selected": selected,
@@ -416,6 +445,8 @@ def advance(cur, session, data):
                 "COMPLETED",
             }:
                 raise domain.FestiveError("This run can no longer be edited.")
+            if kind != "ADMIN" and row.get("approval_status") == "PENDING":
+                selected["pending_review"] = True
             return details_view(row, selected)
         if action == "rsvp":
             return rsvp_view(row, selected)
@@ -517,7 +548,7 @@ def advance(cur, session, data):
             summary = (
                 "Details submitted for admin review."
                 if selected["submit"]
-                else "Draft saved. Return with MY HOSTS to finish later."
+                else "Draft saved. Send HOST to finish later."
             )
         elif op == "rsvp":
             domain.rsvp(

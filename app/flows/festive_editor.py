@@ -1,4 +1,4 @@
-"""Stage individual changes in the existing chat session until review."""
+"""Autosave lead-host answers and stage captain changes until review."""
 
 import secrets
 
@@ -20,7 +20,10 @@ GROUPS = {
         ("title", "walkers_welcome", "coffee_arrangements"),
     ),
 }
+OPTIONAL = tuple(k for k in forms.DETAIL_FIELDS if k not in domain.REQUIRED)
 HINTS = {
+    "route_description": "Describe the route, for example two marked loops through the park.",
+    "meeting_point": "Send the venue or meeting point, for example Irene clubhouse gate.",
     "start_time": "Send the new time, for example 06:30.",
     "distances": "Send the distances, for example 5km, 10km.",
     "maps_url": "Send a map link starting with https:// or share a WhatsApp location pin.",
@@ -29,7 +32,14 @@ HINTS = {
 
 
 def reset(state):
-    for key in ("editing", "editing_field", "editing_group", "editor_tag", "pin"):
+    for key in (
+        "editing",
+        "editing_field",
+        "editing_group",
+        "editor_tag",
+        "pin",
+        "pending_review",
+    ):
         state.pop(key, None)
 
 
@@ -37,6 +47,13 @@ def show(sender, actor, state, notice=""):
     from app.flows import festive_flow as chat
 
     data = state["response"]["data"]
+    host = state["kind"] in {"HOST", "MANAGE"}
+    if host and "editing" not in state:
+        with chat.get_cursor() as cur:
+            session = forms.load_session(cur, state["token"], actor)
+            state["pending_review"] = session["state"]["selected"].get(
+                "pending_review", False
+            )
     values = state.setdefault(
         "editing", {k: data[k] for k in forms.DETAIL_FIELDS if k in data}
     )
@@ -60,7 +77,15 @@ def show(sender, actor, state, notice=""):
     body = f"📅 *{data['summary'].split(' · ')[0]}*\n"
     if notice:
         body += notice + "\n"
-    if field:
+    if host and state.get("pending_review"):
+        body += "\n*Awaiting approval*\nChanging an answer will take this run out of review. Submit again when ready."
+        options = [
+            (tag + "revise", "Edit submission", "Start editing"),
+            (tag + "finish", "Keep in review", "Close without changes"),
+        ]
+    elif field:
+        if host:
+            body += "Required for approval" if field in domain.REQUIRED else "Optional"
         body += f"\n*{ui.FIELDS[field]}*\nCurrent value\n{current(field)}\n\n"
         if field in {"walkers_welcome", "coffee_arrangements"}:
             body += "Choose the new value."
@@ -75,10 +100,36 @@ def show(sender, actor, state, notice=""):
                     (tag + "clear", "Clear value", "Remove this optional detail")
                 )
         options.append((tag + "back", "Back", "Keep the current value"))
+    elif host and group == "optional":
+        body += "\n*Optional details*\nChoose a detail to add or change. You can skip all of these."
+        options = [item(k) for k in OPTIONAL] + [
+            (tag + "back", "Back to essentials", "")
+        ]
     elif group:
         title, keys = GROUPS[group]
         body += f"\n*{title}*\nChoose a detail to change."
         options = [item(k) for k in keys] + [(tag + "back", "Back to editor", "")]
+    elif host:
+        missing = [ui.FIELDS[k] for k in domain.REQUIRED if not clean.get(k)]
+        body += f"\n*Essential details · {len(domain.REQUIRED) - len(missing)} of {len(domain.REQUIRED)} complete*"
+        if missing:
+            body += "\nStill needed for approval\n" + ", ".join(missing)
+        else:
+            body += "\nReady for review. Optional details can be skipped."
+        body += "\n\nChoose a field and reply. Each valid answer saves automatically. Send HOST to resume."
+        options = [
+            item(k)
+            for k in ("start_time", "meeting_point", "distances", "route_description")
+        ]
+        options += [
+            (
+                tag + "optional",
+                "Optional details",
+                "Meeting notes, links, pace, safety, title, walkers and coffee",
+            ),
+            (tag + "finish", "Save & finish later", "Return anytime with HOST"),
+            (tag + "submit", "Review & submit", "Confirm before sending for approval"),
+        ]
     else:
         missing = [ui.FIELDS[k] for k in domain.REQUIRED if not clean.get(k)]
         body += "\n*Edit run details*\nChoose a detail, then send its new value. Review before saving."
@@ -138,6 +189,8 @@ def handle(sender, actor, state, command, key, raw, button):
         index = int(raw) - 1
         if 0 <= index < len(state["shown"]):
             key = state["shown"][index]
+    if state.get("pending_review") and key not in state["shown"] and command != "BACK":
+        raise domain.FestiveError("Choose Edit submission or Keep in review.")
     if key.startswith(PREFIX):
         if key not in state["shown"] or not key.startswith(state["editor_tag"]):
             raise domain.FestiveError("That menu is old. Use the latest choices.")
@@ -165,11 +218,28 @@ def handle(sender, actor, state, command, key, raw, button):
     with chat.get_cursor() as cur:
         forms.load_session(cur, state["token"], actor)
     values = state["editing"]
-    if action == "back":
+    host = state["kind"] in {"HOST", "MANAGE"}
+    if host and action == "finish":
+        chat.save_chat(actor, {})
+        message = (
+            "Your run is still in review."
+            if state.get("pending_review")
+            else "Booking saved. All saved answers are kept."
+        )
+        chat.say(sender, message + " Send HOST to return to your run.")
+        return True
+    if host and action == "revise":
+        state.pop("pending_review", None)
+    elif host and action == "optional":
+        state["editing_group"] = action
+    elif action == "back":
         if not state.pop("editing_field", None) and not state.pop(
             "editing_group", None
         ):
-            chat.submit(sender, actor, state, {}, back=True)
+            if host:
+                chat.host_home(sender, actor, state)
+            else:
+                chat.submit(sender, actor, state, {}, back=True)
             return True
     elif action in GROUPS:
         state["editing_group"] = action
@@ -196,10 +266,16 @@ def handle(sender, actor, state, command, key, raw, button):
         except domain.FestiveError as exc:
             show(sender, actor, state, str(exc))
             return True
+        if host:
+            state["revision"] = forms.autosave_host(
+                state["token"], actor, state["revision"], new
+            )
+            state["response"]["data"].update(new, revision=state["revision"])
         state["editing"] = new
         state.pop("editing_field", None)
         state.pop("editing_group", None)
-        show(sender, actor, state, f"✓ {ui.FIELDS[field]} updated · unsaved")
+        result = "saved to draft" if host else "updated · unsaved"
+        show(sender, actor, state, f"✓ {ui.FIELDS[field]} {result}")
         return True
     show(sender, actor, state)
     return True

@@ -27,7 +27,7 @@ COMMANDS = (
         "FESTIVE HELP",
     }
 )
-HELP = "🎄 Irene AC Festive Run Adventures\nDifferent hosts. Different routes. One Irene family. 💚\nRUNS · calendar\nHOST · volunteer\nMY HOSTS · edit or withdraw hosting\nHOST SCHEDULE · public host schedule\nJOIN · optional RSVP\nMY RUNS · change or cancel RSVP\nFESTIVE SIMPLE · lists/buttons fallback\nFESTIVE TEXT · numbered fallback\nBACK · start this form again\nCANCEL · stop (saved drafts are kept)"
+HELP = "🎄 Irene AC Festive Run Adventures\nDifferent hosts. Different routes. One Irene family. 💚\nRUNS · calendar\nHOST · volunteer or resume a draft\nMY HOSTS · edit or withdraw hosting\nHOST SCHEDULE · public host schedule\nJOIN · optional RSVP\nMY RUNS · change or cancel RSVP\nFESTIVE SIMPLE · lists/buttons fallback\nFESTIVE TEXT · numbered fallback\nBACK · start this form again\nCANCEL · stop (saved drafts are kept)"
 
 
 def chat_state(actor):
@@ -155,6 +155,8 @@ def render(sender, actor, state, response):
             )
             for n, o in enumerate(data.get("options", []))
         ]
+        if state.get("kind") == "HOST" and screen == "CHOOSE":
+            summary = "📅 *Reserve a date*\nChoose a date and role, then confirm. Lead hosts can finish later by sending HOST."
         if is_admin:
             options.append(
                 (
@@ -258,7 +260,7 @@ def calendar(sender, actor, state, page=0):
         sender,
         actor,
         state,
-        f"🎄 Irene AC Festive Run Adventures\nDifferent hosts. Different routes. One Irene family. 💚\n{len(rows)} festive dates · select a run. HOST to volunteer.",
+        f"🎄 Irene AC Festive Run Adventures\nDifferent hosts. Different routes. One Irene family. 💚\n{len(rows)} festive dates · select a run. HOST to volunteer or resume.",
         [
             (
                 "festive:run:" + str(r["run_date"]),
@@ -271,8 +273,80 @@ def calendar(sender, actor, state, page=0):
     )
 
 
+def host_home(sender, actor, state):
+    with get_cursor() as cur:
+        rows = domain.calendar(cur, actor)
+    bookings = [
+        (row, h["host_role"])
+        for row in rows
+        if row["run_date"] >= domain.now().date()
+        and row["status"] not in {"CANCELLED", "COMPLETED"}
+        for h in row["hosts"]
+        if h["member_id"] == actor
+    ]
+    if not bookings:
+        start(sender, actor, state, "HOST")
+        return
+    client = state.get("client", "auto")
+    state.clear()
+    state.update(kind="HOST", mode="form", client=client, screen="HOST_HOME")
+    options = []
+    for row, role in bookings:
+        if role != "LEAD":
+            continue
+        day = row["run_date"]
+        draft = row.get("draft") or {}
+        count = sum(bool(draft.get(k)) for k in domain.REQUIRED)
+        status = {"PENDING": "In review", "APPROVED": "Published"}.get(
+            row.get("approval_status"), "Draft"
+        )
+        options.append(
+            (
+                f"festive:resume:{day}",
+                "Continue editing"
+                if len(bookings) == 1
+                else day.strftime("Edit %a %d %b"),
+                f"{day:%a %d %b} · {status} · {count} of {len(domain.REQUIRED)} required details",
+            )
+        )
+    body = "🎄 *My festive runs*"
+    if not options:
+        body += "\nYou’re a co-host. Only the lead host can edit run details."
+    elif len(bookings) == 1:
+        body += "\n" + options[0][2]
+    options.extend(
+        [
+            ("festive:host:new", "Host another date", "See available hosting slots"),
+            ("festive:host:all", "View my bookings", "Manage lead and co-host dates"),
+        ]
+    )
+    menu(sender, actor, state, body, options)
+
+
+def resume_host(sender, actor, state, day):
+    token, response = flows.create_session(actor, "MANAGE")
+    for choice in ("h:" + day, "edit"):
+        if choice not in {o["id"] for o in response["data"].get("options", [])}:
+            raise domain.FestiveError(
+                "This date is no longer editable. Send HOST to refresh."
+            )
+        response = flows.exchange(
+            {
+                "flow_token": token,
+                "action": "data_exchange",
+                "screen": response["screen"],
+                "data": {"revision": response["data"]["revision"], "choice": choice},
+            },
+            actor,
+        )
+    editor.reset(state)
+    state.update(mode="form", token=token, kind="MANAGE", hosting_only=True)
+    render(sender, actor, state, response)
+
+
 def start(sender, actor, state, kind, *, add_date=False, guided=False):
     editor.reset(state)
+    state.pop("replacement_pending", None)
     state["hosting_only"] = guided
     token, response = flows.create_session(actor, kind, add_date=add_date)
     state.update(mode="form", token=token, kind=kind, screen=None)
@@ -282,7 +356,7 @@ def start(sender, actor, state, kind, *, add_date=False, guided=False):
         save_chat(actor, state)
         say(sender, response["data"]["summary"])
         return
-    if not guided and caps["flows"] and caps["flow_ids"].get(kind):
+    if kind != "HOST" and not guided and caps["flows"] and caps["flow_ids"].get(kind):
         save_chat(actor, state)
         transport.send(transport.flow_payload(sender, kind, token))
     else:
@@ -367,7 +441,9 @@ def handle(actions, sender, raw_text, button):
             say(sender, HELP)
         elif command in {"FESTIVE SIMPLE", "FESTIVE TEXT"}:
             state["client"] = "text" if command == "FESTIVE TEXT" else "no_flow"
-            if state.get("token"):
+            if state.get("screen") == "HOST_HOME":
+                host_home(sender, actor, state)
+            elif state.get("token"):
                 response = flows.exchange(
                     {"flow_token": state["token"], "action": "INIT"}, actor
                 )
@@ -376,7 +452,9 @@ def handle(actions, sender, raw_text, button):
                 calendar(sender, actor, state)
         elif command in {"RUNS", "HOST SCHEDULE"}:
             calendar(sender, actor, state)
-        elif command in {"HOST", "JOIN", "MY RUNS", "MY HOSTS", "FESTIVE ADMIN"}:
+        elif command == "HOST":
+            host_home(sender, actor, state)
+        elif command in {"JOIN", "MY RUNS", "MY HOSTS", "FESTIVE ADMIN"}:
             kind = {
                 "MY RUNS": "MANAGE",
                 "MY HOSTS": "MANAGE",
@@ -398,7 +476,16 @@ def handle(actions, sender, raw_text, button):
                 if not 0 <= number < len(state.get("shown", [])):
                     raise domain.FestiveError("Choose one of the numbers shown.")
                 key = state["shown"][number]
-            if command == "CANCEL" or key == "festive:cancel":
+            if key.startswith(("festive:resume:", "festive:host:")):
+                if key not in state.get("shown", []):
+                    raise domain.FestiveError("Send HOST for your latest bookings.")
+                if key == "festive:host:new":
+                    start(sender, actor, state, "HOST")
+                elif key == "festive:host:all":
+                    start(sender, actor, state, "MANAGE", guided=True)
+                else:
+                    resume_host(sender, actor, state, key.split(":")[-1])
+            elif command == "CANCEL" or key == "festive:cancel":
                 if state.get("token"):
                     with get_cursor() as cur:
                         cur.execute(
@@ -493,6 +580,9 @@ def handle(actions, sender, raw_text, button):
                     )
             elif key.startswith("festive:start:"):
                 _, _, kind, day = key.split(":", 3)
+                if kind == "HOST":
+                    host_home(sender, actor, state)
+                    return {"status": "festive"}
                 start(sender, actor, state, kind)
                 # Flow uses dynamic discovery; fallback can preselect the viewed run.
                 if (

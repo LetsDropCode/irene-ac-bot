@@ -40,11 +40,9 @@ TEXT_FIELDS = {
 }
 REQUIRED = (
     "meeting_point",
-    "location_description",
     "start_time",
     "distances",
     "route_description",
-    "safety_notes",
 )
 
 

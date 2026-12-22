@@ -400,6 +400,94 @@ class CaptainUXIntegrationTests(unittest.TestCase):
         self.assertEqual(row["published"]["start_time"], "06:00")
         self.assertEqual(row["approval_status"], "PENDING")
 
+    def test_host_autosave_resume_and_submit_essentials(self):
+        from app.flows import help_flow
+
+        self.actions.resolve_menu_action = help_flow.resolve_menu_action
+
+        def send(text):
+            self.send(text, who=1)
+            return chat.chat_state(self.lead)
+
+        with patch.dict(
+            os.environ,
+            {
+                "FESTIVE_FLOWS_READY": "true",
+                "FESTIVE_HOST_FLOW_ID": "test",
+                "FESTIVE_FLOW_PRIVATE_KEY_PATH": "test",
+            },
+        ):
+            self.assertEqual(send("HOST")["screen"], "CHOOSE")
+            send("1")
+            self.assertIn("0 of 4", send("1")["body"])
+            send("1")
+            self.assertIn("HH:MM", send("25:50")["body"])
+            self.assertIn("1 of 4", send("06:15")["body"])
+            self.sql("UPDATE festive_run_sessions SET expires_at=now()")
+            self.sql("DELETE FROM festive_chat_sessions")
+            self.assertIn("1 of 4", send("HOST")["body"])
+            self.assertEqual(send("1")["editing"]["start_time"], "06:15")
+            self.assertEqual(send("7")["screen"], "DETAILS")
+            for text in ("2", "Main gate", "3", "5km", "4", "One park loop"):
+                state = send(text)
+            self.assertIn("4 of 4", state["body"])
+            self.assertEqual(send("6"), {})
+            send("HOST")
+            self.assertEqual(send("1")["editing"]["route_description"], "One park loop")
+            self.assertEqual(send("7")["screen"], "REVIEW")
+            self.assertEqual(send("1")["screen"], "DONE")
+            send("HOST")
+            self.assertIn("Awaiting approval", send("1")["body"])
+            send("2")
+            self.assertEqual(
+                self.call(base.s.calendar, self.admin, admin=True)[0][
+                    "approval_status"
+                ],
+                "PENDING",
+            )
+            self.call(base.s.admin_action, self.admin, base.DAY, "APPROVE")
+            self.assertEqual(
+                self.call(base.s.calendar)[0]["published"]["start_time"], "06:15"
+            )
+
+    def test_host_native_resume_and_optional_draft_protection(self):
+        self.published()
+        self.send("HOST", who=1)
+
+        def tap(suffix):
+            state = chat.chat_state(self.lead)
+            self.send(
+                key=next(k for k in state["shown"] if k.endswith(":" + suffix)), who=1
+            )
+
+        tap(base.DAY)
+        tap("optional")
+        tap("safety_notes")
+        tap("clear")
+        self.send("CANCEL", who=1)
+        row = self.call(base.s.calendar, self.admin, admin=True)[0]
+        self.assertEqual(row["draft"]["safety_notes"], "")
+        self.assertEqual(row["published"]["safety_notes"], base.DETAILS["safety_notes"])
+        self.send("HOST", who=1)
+        tap("new")
+        self.assertNotIn(
+            base.DAY,
+            [
+                o["id"]
+                for o in chat.chat_state(self.lead)["response"]["data"]["options"]
+            ],
+        )
+
+    def test_host_cohost_has_no_resume_or_draft_access(self):
+        self.published()
+        self.call(base.s.book, self.cohost, base.DAY, "COHOST")
+        self.send("HOST", who=2)
+        state = chat.chat_state(self.cohost)
+        self.assertIn("co-host", state["body"])
+        self.assertEqual(state["shown"], ["festive:host:new", "festive:host:all"])
+        self.send(key="festive:resume:" + base.DAY, who=2)
+        self.assertNotIn("editing", chat.chat_state(self.cohost))
+
     def test_guided_lead_numbered_editor_with_flows_enabled(self):
         from app.flows import help_flow
 
@@ -416,7 +504,7 @@ class CaptainUXIntegrationTests(unittest.TestCase):
             self.send("MY HOSTS", who=1)
             self.assertEqual(chat.chat_state(self.lead)["screen"], "CHOOSE")
             self.send("FESTIVE TEXT", who=1)
-            for reply in ("1", "1", "3", "5km, 12km", "8", "1"):
+            for reply in ("1", "1", "3", "5km, 12km", "6"):
                 self.send(reply, who=1)
         row = self.call(base.s.calendar, self.admin, admin=True)[0]
         self.assertEqual(row["draft"]["distances"], ["5km", "12km"])
