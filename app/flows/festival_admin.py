@@ -4,6 +4,7 @@ import re
 from psycopg2.extras import Json
 
 from app import whatsapp
+from app.flows import festival_plan as plan
 from app.flows import festival_window as window
 from app.db import get_cursor
 from app.flows.festival_volunteers import TITLE, ROLES, SLOTS, summary, duty_summary
@@ -24,6 +25,7 @@ def overview(cur, source):
         ("festival27:test", "Test volunteer form", "Add an anonymous practice volunteer."),
         ("duty27:test:home", "Test admin roster", "Practise assigning duties before registration opens"),
         ("duty27:window", "Registration dates", "Schedule or close signups"),
+        ("duty27:plan:0", "Duty setup", "Roles, shifts, staffing, meeting points and coordinators"),
         ("duty27:all:0", "All volunteers", "Review preferences and duties"),
         ("duty27:waiting:0", "Unassigned", "No duty assigned yet"),
         ("duty27:assigned:0", "Assigned", "Review, change or remove duties"),
@@ -35,10 +37,11 @@ def roster(cur, group, offset, source):
     cur.execute("""SELECT member_id, first_name, last_name, duties, confirmed """ + source +
                 condition + " ORDER BY last_name, first_name, member_id LIMIT 8 OFFSET %s", (offset,))
     people = cur.fetchall()
+    shifts = plan.load(cur, source == PRACTICE)["shifts"]
     rows = []
     for person in people[:7]:
         name = f"{person['first_name']} {person['last_name'] or ''}".strip()
-        roles = list(person["duties"].values())
+        roles = list(plan.display(person["duties"], shifts).values())
         detail = ("Assigned: " if roles else "Prefers: ") + ", ".join(roles or person["confirmed"]["roles"])
         mid = person["member_id"]
         rows.append((f"duty27:view:{mid}", name[:24], f"#{mid} · {detail}"[:72]))
@@ -50,17 +53,21 @@ def roster(cur, group, offset, source):
     return label + (f" · Page {offset//7+1}" if people else " · No volunteers here."), rows + [HOME]
 
 
-def screen(cur, key, *, practice=False):
+def screen(cur, key, *, practice=False, sender="", raw=""):
+    if key.startswith(("plan", "info:", "toggle:", "commitplan:")):
+        return plan.manage(cur, practice, sender, key, raw)
     source = PRACTICE if practice else SOURCE
     if key == "home":
         return overview(cur, source)
     page = re.fullmatch(r"(all|waiting|assigned):([0-9]{1,8})", key)
     if page:
         return roster(cur, page[1], int(page[2]), source)
-    match = re.fullmatch(r"(view|slot|preview|save):([0-9]{1,10})(?::([0-9]{1,19}):([1-3])(?::([0-7]))?)?", key)
+    match = re.fullmatch(r"(view|card|slot|preview|save):([0-9]{1,10})(?::([0-9]{1,19}):([1-3])(?::([0-7]|@[0-9]{1,7}\.[0-9]{1,10}|p[0-9]{1,7}))?)?", key)
     if not match:
         return STALE
     action, mid, revision, slot_id, role_id = match.groups()
+    config = plan.load(cur, practice, lock=action == "save")
+    shifts = config["shifts"]
     cur.execute("""SELECT first_name, last_name, phone, confirmed, duties, revision """ +
                 source + " AND member_id=%s FOR UPDATE OF v", (int(mid),))
     person = cur.fetchone()
@@ -68,11 +75,16 @@ def screen(cur, key, *, practice=False):
         return STALE
     name = f"{person['first_name']} {person['last_name'] or ''}".strip()
     saved, duties = person["confirmed"], person["duties"]
+    visible = plan.display(duties, shifts)
     back = (f"duty27:view:{mid}", "Volunteer details", "Cancel and review current duties")
+    if action == "card":
+        return duty_summary(plan.display(duties, shifts, full=True)), [back, HOME]
     if action == "view":
-        body = f"{name} · #{mid}\n{person['phone']}\n{summary(saved)}\n{duty_summary(duties)}\nChoose a time slot."
-        rows = [(f"duty27:slot:{mid}:{person['revision']}:{i}", slot, duties.get(slot, "Assign duty"))
+        body = f"{name} · #{mid}\n{person['phone']}\n{summary(saved)}\n{duty_summary(visible)}\nChoose a time slot."
+        rows = [(f"duty27:slot:{mid}:{person['revision']}:{i}", slot, visible.get(slot, "Assign duty"))
                 for i, slot in enumerate(SLOTS, 1) if slot in saved["slots"]]
+        if duties:
+            rows.append((f"duty27:card:{mid}", "View duty card", "Check volunteer reporting instructions"))
         return body, rows + [HOME]
     if revision != str(person["revision"]) or not slot_id:
         return STALE
@@ -81,7 +93,28 @@ def screen(cur, key, *, practice=False):
         return STALE
     ref = f"{mid}:{revision}:{slot_id}"
     current = duties.get(slot)
-    body = f"{name} · #{mid}\n{slot}\nCurrent duty: {current or 'Unassigned'}"
+    body = f"{name} · #{mid}\n{slot}\nCurrent duty: {visible.get(slot, 'Unassigned')}"
+    options = [(k,v) for k,v in shifts.items() if v["slot"] == slot]
+    if action == "slot" and options:
+        if role_id and not role_id.startswith("p"):
+            return STALE
+        offset = int(role_id[1:]) if role_id else 0
+        used = plan.counts(cur, practice)
+        choices = [(k,v) for k,v in options if k != current and v["enabled"]]
+        rows = []
+        for sid, shift in choices[offset:offset+6]:
+            preference = "Preferred" if shift["role"] in saved["roles"] else "Other role"
+            rows.append((f"duty27:preview:{ref}:{sid}.{config['revision']}", shift["name"],
+                         f"{shift['start']}–{shift['end']} · {used.get(sid,0)}/{shift['needed']} · {preference}"))
+        if offset >= 6:
+            rows.append((f"duty27:slot:{ref}:p{offset-6}", "Previous", "Previous shifts"))
+        if offset+6 < len(choices):
+            rows.append((f"duty27:slot:{ref}:p{offset+6}", "Next", "More shifts"))
+        if current:
+            rows.append((f"duty27:preview:{ref}:0", "Remove duty", "Keep signup"))
+        if not choices:
+            body += "\nNo other enabled shift in this period."
+        return body + ("\n"+plan.describe(shifts[current]) if current in shifts else ""), rows+[back]
     if action == "slot":
         rows = [(f"duty27:preview:{ref}:{i}", role,
                  "Preferred" if role in saved["roles"] else "Outside preferences")
@@ -91,12 +124,29 @@ def screen(cur, key, *, practice=False):
         return body, rows + [back]
     if role_id is None:
         return STALE
-    role = ROLES[int(role_id)-1] if role_id != "0" else None
+    shift = None
+    if role_id.startswith("@"):
+        role, version = role_id.split(".")
+        shift = shifts.get(role)
+        if (not shift or not shift["enabled"] or shift["slot"] != slot or version != str(config["revision"])):
+            return STALE
+        if not window.committee(shift["lead"]):
+            return "Update the shift coordinator first.", [back]
+        if plan.counts(cur, practice).get(role,0) >= shift["needed"]:
+            return "Shift full. Choose another duty.", [back]
+        if plan.conflict(shift, duties, shifts):
+            return "Reporting or shift times overlap another assignment.", [back]
+    elif role_id == "0":
+        role = None
+    elif options or role_id.startswith("p"):
+        return STALE
+    else:
+        role = ROLES[int(role_id)-1]
     if current == role:
         return STALE
     if action == "preview":
-        body += f"\nNew duty: {role or 'Unassigned'}"
-        if role and role not in saved["roles"]:
+        body += "\nNew duty: " + (plan.describe(shift) if shift else role or "Unassigned")
+        if role and (shift["role"] if shift else role) not in saved["roles"]:
             body += "\nOutside their preferences. Check with the volunteer first."
         return body, [(f"duty27:save:{ref}:{role_id}", "Confirm change", "Update the roster"), back]
     if role:
@@ -111,15 +161,15 @@ def screen(cur, key, *, practice=False):
         cur.execute("""UPDATE festival_volunteers_2027 SET duties=%s,
                        revision=nextval('festival_revision_2027') WHERE member_id=%s""", (Json(duties), int(mid)))
         note = "They can send MY DUTY. No message was sent."
-    return (f"Updated {name}.\n{duty_summary(duties)}\n{note}",
+    return (f"Updated {name}.\n{duty_summary(plan.display(duties, shifts))}\n{note}",
             [(back[0], back[1], "Review other time slots"), HOME])
 
 
-def practice_screen(cur, key):
+def practice_screen(cur, key, sender="", raw=""):
     _, _, schedule = window.read(cur)
     if not schedule["opens"] or schedule["instant"] >= schedule["opens"]:
         return "Practice is only available before scheduled registration opens.", []
-    body, rows = screen(cur, key, practice=True)
+    body, rows = screen(cur, key, practice=True, sender=sender, raw=raw)
     # Keep every navigation link, including stale replies, in the practice roster.
     return body, [
         (item.replace("duty27:", "duty27:test:", 1), title, detail)
@@ -127,21 +177,26 @@ def practice_screen(cur, key):
     ]
 
 
-def handle(actions, sender, button, text=""):
+def handle(actions, sender, button, text="", raw=""):
     if not window.committee(sender):
         actions.send_text(sender, "Only race committee members can manage volunteers. Send MY DUTY for your assignments.")
         return {"status": "festival_admin_denied"}
     key = (button or {}).get("id", "duty27:home").removeprefix("duty27:")
     practice = key.startswith("test:") or text in {"VOLUNTEER ADMIN TEST", "VOLUNTEER TEST ADMIN"}
+    if text.startswith(("VOLUNTEER SHIFT", "VOLUNTEER TEST SHIFT")):
+        practice = text.startswith("VOLUNTEER TEST SHIFT")
+        key = "planhelp" if text == plan.command(practice) else "planedit"
     with get_cursor() as cur:
         if practice:
-            body, rows = practice_screen(cur, key.removeprefix("test:"))
+            body, rows = practice_screen(cur, key.removeprefix("test:"), sender, raw)
         elif key == "window" or key.startswith("apply:") or text.startswith(("VOLUNTEER WINDOW", "VOLUNTEER CLOSE")):
             body, rows = window.manage(cur, key, text)
         else:
-            body, rows = screen(cur, key)
+            body, rows = screen(cur, key, sender=sender, raw=raw)
     if practice:
         body = "*TEST · Practice roster only*\n" + body
+    elif key.startswith(("plan", "info:", "toggle:", "commitplan:")):
+        body = "*OFFICIAL · Race day*\n" + body
     body = TITLE + "\n" + body
     if not rows:
         actions.send_text(sender, body)

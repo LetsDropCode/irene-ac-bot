@@ -68,3 +68,42 @@ slot and confirm a duty change. Test Alex, Test Sam and Test Jo are fictional.
 Test entries are identified by number. Practice edits use festival_practice_2027
 only and never appear in MY DUTY. Test access ends when registration opens.
 The practice table is retained for event cleanup. It contains no member contacts.
+
+## Set up duties for 22 March 2027
+
+Choose **Duty setup** from VOLUNTEER ADMIN TEST to practise. Use VOLUNTEER
+ADMIN for live configuration. The two plans are separate. Nothing copies over.
+Choose **Create or edit** to get an example using your committee number.
+
+Send this example after replacing the coordinator placeholder with a committee
+WhatsApp number. A South African local number or international format works.
+
+```text
+VOLUNTEER TEST SHIFT NEW 2 3 05:00 05:30 09:00 4 | East marshals | Gate B | COORDINATOR | Direct runners
+```
+
+Use VOLUNTEER SHIFT instead of VOLUNTEER TEST SHIFT for the official plan.
+Review the TEST or OFFICIAL label, then select **Confirm shift** within 15 minutes.
+Only your latest preview in that environment can be confirmed.
+
+- Period 1 is before the race, 2 during, 3 after.
+- Preference categories are 1 Registration, 2 Parking, 3 Route marshal,
+  4 Water point, 5 Start and finish, 6 Setup and cleanup, 7 Standby.
+- Times are reporting, start and end in SAST on race day. Then enter the required
+  headcount (1–999). This example requires four people.
+- Separate the name (24 characters), meeting point (70), committee number and
+  responsibilities (90) with vertical bars. Assigned volunteers see that number.
+- Create one entry per shift. Use distinct names or start times. Open an entry
+  for its copyable edit command or to disable or re-enable it. Move volunteers
+  before changing shift times or disabling a staffed shift.
+
+The signup form collects broad preferences. Once a period has configured shifts,
+only enabled shifts in it can be newly assigned. Existing generic assignments
+stay visible and must be reassigned to count towards a shift. Unconfigured
+periods keep the original role choices without headcount limits.
+
+Open a volunteer and choose their available period. Review staffing, select the
+shift and confirm. A full shift or a time conflict from reporting through end
+blocks assignment. One duty per period applies. **View duty card** shows the
+instructions. In live registration members can send MY DUTY. No messages are
+sent automatically. Test with Test Alex before opening registration.

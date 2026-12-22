@@ -8,7 +8,7 @@ from app.flows.festival_volunteers import process
 from app.migrations.versions import v20261222_festival_volunteers, v20261222_festival_duties
 from app.flows.festival_admin import screen, practice_screen
 from app.flows import festival_preview
-from app.migrations.versions import v20261222_festival_practice
+from app.migrations.versions import v20261222_festival_practice, v20261222_festival_plan
 from unittest.mock import patch
 from app.flows.festival_window import manage
 
@@ -27,6 +27,7 @@ class FestivalSignup(unittest.TestCase):
 
         v20261222_festival_duties.upgrade(cur)
         v20261222_festival_practice.upgrade(cur)
+        v20261222_festival_plan.upgrade(cur)
 
         def send(text="", button=None, mid=1):
             return process(cur, mid, text, button)
@@ -120,6 +121,54 @@ class FestivalSignup(unittest.TestCase):
                 self.assertIn("changed", practice_screen(cur, save)[0])
         cur.execute("SELECT * FROM festival_volunteers_2027 ORDER BY member_id")
         self.assertEqual(before, cur.fetchall())
+        editor = "27123456789"
+        with patch.dict(os.environ, FESTIVAL_2027_COMMITTEE=editor):
+            def setup(fields, practice=True):
+                if practice:
+                    text = "VOLUNTEER TEST SHIFT " + fields
+                    response, rows = practice_screen(cur, "planedit", editor, text)
+                    self.assertIn("Review before", response)
+                    key = rows[0][0].removeprefix("duty27:test:")
+                    self.assertIn("expired", screen(cur, key, sender=editor)[0])
+                    return practice_screen(cur, key, editor)[0]
+                response, rows = screen(cur, "planedit", sender=editor, raw="VOLUNTEER SHIFT "+fields)
+                self.assertIn("Review before", response)
+                return screen(cur, rows[0][0].removeprefix("duty27:"), sender=editor)[0]
+
+            fields = "NEW 2 3 05:00 05:30 09:00 1 | East marshals | Gate B | 27123456789 | Direct runners"
+            self.assertIn("Saved", setup(fields))
+            self.assertIn("Saved", setup(fields.replace("2 3", "1 2").replace("East marshals", "Parking team")))
+            self.assertIn("Gate B", practice_screen(cur, "info:@1")[0])
+            self.assertIn("Saved", setup(fields.replace("NEW","1").replace("Gate B","Gate C")))
+            self.assertIn("Check times", practice_screen(cur,"planedit",editor,
+                "VOLUNTEER TEST SHIFT "+fields.replace("05:00","07:00"))[0])
+            self.assertIn("Check times", practice_screen(cur,"planedit",editor,
+                "VOLUNTEER TEST SHIFT "+fields.replace(editor,"27999999999"))[0])
+
+            def pending_shift(mid):
+                slot = pick("view:"+mid, "During the race")
+                preview = pick(slot, "East marshals")
+                self.assertIn("Gate C", practice_screen(cur,preview)[0])
+                return pick(preview,"Confirm change")
+
+            first, second = pending_shift("1"), pending_shift("2")
+            self.assertIn("Updated", practice_screen(cur, first)[0])
+            self.assertIn("full", practice_screen(cur, second)[0])
+            self.assertIn("Gate C", practice_screen(cur,pick("view:1","View duty card"))[0])
+            self.assertIn("Reassign", practice_screen(cur,"toggle:@1",editor)[0])
+            overlap = pick(pick("view:1","Before the race"),"Parking team")
+            self.assertIn("overlap", practice_screen(cur,overlap)[0])
+            toggle = pick("toggle:@2", "Confirm shift")
+            self.assertIn("Disabled", practice_screen(cur,toggle)[0])
+            self.assertIn("No other", practice_screen(cur,pick("view:1","Before the race"))[0])
+            self.assertEqual(len(screen(cur,"plan:0")[1]),2)
+            cur.execute("SELECT * FROM festival_volunteers_2027 ORDER BY member_id")
+            self.assertEqual(before, cur.fetchall())
+            self.assertIn("Saved", setup(fields,False))
+            self.assertIn("Updated", assign("During the race", "East marshals"))
+            for detail in ["05:00","05:30","09:00","Gate B",editor,"Direct runners"]:
+                self.assertIn(detail,send("MY DUTY")[0])
+            self.assertIn("Gate C", practice_screen(cur,"info:@1")[0])
         change("VOLUNTEER CLOSE")
         self.assertFalse(practice_screen(cur, save)[1])
         _, buttons = send("VOLUNTEER WITHDRAW")

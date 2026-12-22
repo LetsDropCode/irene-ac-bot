@@ -12,7 +12,8 @@ class FestivalAdmin(unittest.TestCase):
         actions = Mock()
         actions.is_admin.return_value = True
         with patch("app.flows.festival_admin.get_cursor") as db:
-            for text, button in [("volunteer admin", None), ("VOLUNTEER CLOSE", None), ("VOLUNTEER ADMIN TEST", None),
+            for text, button in [("volunteer admin", None), ("VOLUNTEER CLOSE", None), ("VOLUNTEER TEST SHIFT", None),
+                                 ("VOLUNTEER SHIFT", None), ("VOLUNTEER ADMIN TEST", None),
                                  (None, {"id":"duty27:test:save:1:1:1:2"}), (None, {"id": "duty27:save:1:1:1:2"})]:
                 result = route_message(actions, "2712345", text, button)
                 self.assertEqual(result["status"], "festival_admin_denied")
@@ -29,3 +30,24 @@ class FestivalAdmin(unittest.TestCase):
                 result = route_message(actions, "2712345", text, button)
                 self.assertEqual(result["status"], "festival_admin")
                 self.assertIn("7 assigned", send.call_args.args[1])
+
+    @patch.dict(os.environ, FESTIVAL_2027_COMMITTEE="2712345")
+    def test_practice_setup_routing(self):
+        from datetime import datetime, timedelta, timezone
+        now = datetime.now(timezone.utc)
+        actions = Mock()
+        actions.is_admin.return_value = False
+        with patch("app.flows.festival_admin.get_cursor") as db, patch(
+                "app.whatsapp.send_admin_workflow_list") as send:
+            cur = db.return_value.__enter__.return_value
+            cur.fetchone.return_value = dict(instant=now, opens=now+timedelta(days=1),
+                                              closes=now+timedelta(days=2), revision=1, shifts={})
+            cur.fetchall.return_value = []
+            route_message(actions, "2712345", "volunteer test shift NEW 2 3 05:00 05:30 09:00 4 "
+                          "| East marshals | Gate B | 2712345 | Direct runners", None)
+            self.assertIn("TEST", send.call_args.args[1])
+            self.assertIn("Gate B", send.call_args.args[1])
+            for key, _, _ in send.call_args.args[2]:
+                self.assertTrue(key.startswith("duty27:test:"))
+            route_message(actions, "2712345", "volunteer shift", None)
+            self.assertIn("OFFICIAL", send.call_args.args[1])

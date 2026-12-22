@@ -57,11 +57,17 @@ def process(cur, mid, text, button):
     cur.execute("""SELECT confirmed, duties, draft, token, expires > now() AS active
                    FROM festival_volunteers_2027 WHERE member_id=%s""", (mid,))
     row = cur.fetchone() or {}
+    from app.flows import festival_plan
+    def assigned(duties, full=False):
+        if any(r.startswith("@") for r in duties.values()):
+            duties = festival_plan.display(duties, festival_plan.load(cur, False)["shifts"], full)
+        return duty_summary(duties)
+
     saved = row.get("confirmed")
     token = row.get("token")
     status = "Current signup\n" + summary(saved) if saved else "No confirmed signup."
     if saved:
-        status += "\n" + duty_summary(row["duties"])
+        status += "\n" + assigned(row["duties"], text in {"MY DUTY","MY VOLUNTEER"})
         status += "\nSend VOLUNTEER WITHDRAW to withdraw."
     if text in {"MY VOLUNTEER", "MY DUTY"}:
         return status + "\nSend VOLUNTEER to enter new preferences.", []
@@ -84,7 +90,7 @@ def process(cur, mid, text, button):
                        revision=nextval('festival_revision_2027'), confirmed=draft, confirmed_at=now(),
                        draft=NULL, token=NULL WHERE member_id=%s""", (Json(duties), mid))
         return ("Signup confirmed.\n" + summary(row["draft"]) +
-                "\n" + duty_summary(duties) + "\nSend MY VOLUNTEER to review."), []
+                "\n" + assigned(duties) + "\nSend MY VOLUNTEER to review."), []
     new = secrets.token_hex(6)
     draft = None
     if text == "VOLUNTEER WITHDRAW":
