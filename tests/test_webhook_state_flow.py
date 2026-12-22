@@ -730,7 +730,8 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, {"status": "progress"})
         mocks["get_user_profile"].assert_called_once_with(42)
 
-    async def test_non_tt_commands_and_greeting_never_create_submission(self):
+    @patch.object(webhook_module, "send_shop_button")
+    async def test_non_tt_commands_and_greeting_never_create_submission(self, shop):
         for command in ("HI", "PROFILE", "PROGRESS", "LEADERBOARDS", "SHOP", "LEAGUE"):
             with self.subTest(command=command):
                 result, mocks, _ = await self.call_webhook(
@@ -2121,21 +2122,33 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, {"status": "progress"})
         mocks["send_reply_buttons"].assert_called_once()
 
-    async def test_shop_menu_selection_sends_shop_link(self):
+    @patch("app.whatsapp._send")
+    async def test_shop_menu_selection_sends_native_url_button(self, send):
         result, mocks, _ = await self.call_webhook(
             button_payload(button_id="menu_shop", title="The Irene Shop"),
         )
-
         self.assertEqual(result, {"status": "shop"})
-        sent = mocks["send_text"].call_args.args[1]
-        self.assertIn("The Irene Shop", sent)
-        self.assertIn("https://store126837536.shop.netcash.co.za/products", sent)
+        mocks["send_text"].assert_not_called()
+        send.assert_called_once()
+        payload = send.call_args.args[0]
+        self.assertEqual(payload["to"], "27999999999")
+        self.assertEqual(payload["type"], "interactive")
+        card = payload["interactive"]
+        self.assertEqual(card["type"], "cta_url")
+        self.assertIn("The Irene Shop", card["body"]["text"])
+        self.assertEqual(card["action"], {
+            "name": "cta_url",
+            "parameters": {"display_text": "Open Irene Shop",
+                           "url": "https://store126837536.shop.netcash.co.za/products"},
+        })
 
-    async def test_shop_text_alias_sends_shop_link(self):
-        result, mocks, _ = await self.call_webhook(text_payload(body="SHOP"))
-
+    @patch("app.whatsapp._send")
+    async def test_shop_text_alias_sends_shop_button(self, send):
+        result, _, _ = await self.call_webhook(text_payload(body="SHOP"))
         self.assertEqual(result, {"status": "shop"})
-        self.assertIn("store126837536.shop.netcash.co.za/products", mocks["send_text"].call_args.args[1])
+        send.assert_called_once()
+        self.assertEqual(send.call_args.args[0]["interactive"]["action"]["parameters"]["url"],
+                         "https://store126837536.shop.netcash.co.za/products")
 
     async def test_league_standings_menu_selection_sends_link(self):
         result, mocks, _ = await self.call_webhook(

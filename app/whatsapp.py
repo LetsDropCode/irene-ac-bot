@@ -910,6 +910,21 @@ def _member_list(to, title, body, rows):
     })
 
 
+def send_shop_button(to: str, url: str) -> bool:
+    return _send({
+        "messaging_product": "whatsapp", "to": to, "type": "interactive",
+        "interactive": {
+            "type": "cta_url",
+            "body": {"text": "🛍️ *The Irene Shop*\nBrowse club gear on our Netcash store."},
+            "footer": {"text": "Send MENU to return to the main menu."},
+            "action": {
+                "name": "cta_url",
+                "parameters": {"display_text": "Open Irene Shop", "url": url},
+            },
+        },
+    })
+
+
 def send_club_hub(to):
     from app.services.festive_config import enabled
     rows = [
