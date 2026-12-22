@@ -76,6 +76,11 @@ def report(cur, practice, key, raw):
                 f"{data['assigned']} assigned · {data['waiting']} unassigned\n"
                 f"{data['filled']} of {data['required']} shift positions filled · {data['vacancies']} vacant\n"
                 f"{data['generic']} general assignments outside shift targets.")
+        cur.execute("""SELECT count(*) FILTER (WHERE status='Pending') AS pending,
+                       count(*) FILTER (WHERE status='Accepted') AS accepted FROM festival_offers_2027
+                       WHERE practice=%s""",(practice,))
+        responses=cur.fetchone()
+        body+=f"\n{responses['pending']} pending · {responses['accepted']} accepted"
         if not data["shifts"]:
             body += "\nNo enabled shifts yet. Set up shifts to track vacancies."
         return body, [("duty27:gaps:0","Vacancies","Open places by shift"),

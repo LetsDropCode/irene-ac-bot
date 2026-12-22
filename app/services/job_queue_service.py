@@ -422,6 +422,9 @@ def _mark_job_failed(job: dict, exc: Exception):
 
 
 def _dispatch_job(job_type: str, payload: dict, *, job=None):
+    if job_type == "festival_alert":
+        from app.services.festival_delivery import deliver
+        return deliver(payload["alert"])
     if job_type == "festive_weekly_notice":
         from app.services.festive_weekly_notifications import deliver
         return deliver(payload)

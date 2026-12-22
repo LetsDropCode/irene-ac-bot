@@ -39,7 +39,8 @@ def rows(d,kind,shift):
             [p["id"],p["name"],p["phone"],", ".join(p["preferences"]["slots"]),", ".join(p["preferences"]["roles"]),
              ", ".join(display(p["duties"],shifts).values()) or "Unassigned"] for p in people if kind=="register" or not p["duties"]]
     attendance=kind=="attendance"
-    headers=["Volunteer","Phone","Period","Duty","Report","Meeting point"]+(["Signature"] if attendance else ["Coordinator","Hours"])
+    headers=["Volunteer","Phone","Period","Duty","Report","Meeting point"]+(["Signature"] if attendance else ["Coordinator","Hours","Response"])
+    responses={(o["volunteer"],o["slot"]):o["status"] for o in d.get("offers",[]) if o["status"] in ("Accepted","Pending")}
     result=[]
     for p in people:
         for slot,r in (p["duties"] or ({"":"Unassigned"} if attendance else {})).items():
@@ -47,7 +48,7 @@ def rows(d,kind,shift):
                 continue
             s=shifts.get(r,{})
             result.append([p["name"],p["phone"],slot,s.get("name",r),s.get("report",""),s.get("point","")]+
-                          ([""] if attendance else [s.get("lead",""),s.get("start","")+" - "+s.get("end","")]))
+                          ([""] if attendance else [s.get("lead",""),s.get("start","")+" - "+s.get("end",""),responses.get((p["id"],slot),"")]))
     return headers,sorted(result,key=lambda r:(r[3],r[0]))
 
 

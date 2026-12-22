@@ -4,7 +4,7 @@ import secrets
 from psycopg2.extras import Json
 
 from app import whatsapp
-from app.flows import festival_window
+from app.flows import festival_window, festival_responses as responses
 from app.db import get_cursor
 
 TITLE = "*Irene Festival Run · 22 March 2027*"
@@ -55,7 +55,7 @@ def process(cur, mid, text, button):
     if not cur.fetchone():
         return "Complete registration first.", []
     cur.execute("""SELECT confirmed, duties, draft, token, expires > now() AS active
-                   FROM festival_volunteers_2027 WHERE member_id=%s""", (mid,))
+                   FROM festival_volunteers_2027 WHERE member_id=%s FOR UPDATE""", (mid,))
     row = cur.fetchone() or {}
     from app.flows import festival_plan
     def assigned(duties, full=False):
@@ -70,7 +70,11 @@ def process(cur, mid, text, button):
         status += "\n" + assigned(row["duties"], text in {"MY DUTY","MY VOLUNTEER"})
         status += "\nSend VOLUNTEER WITHDRAW to withdraw."
     if text in {"MY VOLUNTEER", "MY DUTY"}:
-        return status + "\nSend VOLUNTEER to enter new preferences.", []
+        for slot,o in responses.offers(cur,False,mid).items():
+            status += f"\n{slot} · {o['status']}"
+            if o["status"]=="Pending":
+                status += f"\nDUTY ACCEPT {o['id']} or DUTY DECLINE {o['id']}"
+        return status + "\nVOLUNTEER ALERTS ON or VOLUNTEER ALERTS OFF for WhatsApp updates.", []
     active, notice, _ = festival_window.read(cur)
     decision = key.startswith(("festival27:yes:", "festival27:no:")) or text.startswith(("VOLUNTEER YES ", "VOLUNTEER NO "))
     if not active and text != "VOLUNTEER WITHDRAW" and not (decision and (row.get("draft") or {}).get("withdraw")):
@@ -82,6 +86,7 @@ def process(cur, mid, text, button):
             cur.execute("UPDATE festival_volunteers_2027 SET draft=NULL, token=NULL WHERE member_id=%s", (mid,))
             return "Cancelled. " + status, []
         if row["draft"].get("withdraw"):
+            responses.sync(cur,False,mid,{},festival_plan.load(cur,False)["shifts"],"Withdrawn")
             cur.execute("DELETE FROM festival_volunteers_2027 WHERE member_id=%s", (mid,))
             return "Your Festival Run signup has been withdrawn.", []
         duties = {slot: role for slot, role in row["duties"].items()
@@ -89,8 +94,10 @@ def process(cur, mid, text, button):
         cur.execute("""UPDATE festival_volunteers_2027 SET duties=%s,
                        revision=nextval('festival_revision_2027'), confirmed=draft, confirmed_at=now(),
                        draft=NULL, token=NULL WHERE member_id=%s""", (Json(duties), mid))
+        if duties != row["duties"]:
+            responses.sync(cur,False,mid,duties,festival_plan.load(cur,False)["shifts"],"Availability removed")
         return ("Signup confirmed.\n" + summary(row["draft"]) +
-                "\n" + assigned(duties) + "\nSend MY VOLUNTEER to review."), []
+                "\n" + assigned(duties) + "\nSend MY VOLUNTEER to review. Send VOLUNTEER ALERTS ON to receive duty updates on WhatsApp."), []
     new = secrets.token_hex(6)
     draft = None
     if text == "VOLUNTEER WITHDRAW":
@@ -137,8 +144,19 @@ def handle(actions, sender, text, button):
     elif not member or not member.get("popia_acknowledged") or not member.get("first_name"):
         body = "Send REGISTER CHAT and complete your profile, then send VOLUNTEER."
     else:
+        pending = []
         with get_cursor() as cur:
             body, controls = process(cur, member["id"], text or "", button)
+            if text in {"MY DUTY","MY VOLUNTEER"} and not button:
+                pending = [o for o in responses.offers(cur,False,member["id"]).values() if o["status"]=="Pending"]
+        if body.startswith("Signup confirmed."):
+            controls=[("offer27:subscribe","Enable duty alerts")]
+        if pending:
+            actions.send_text(sender,TITLE+"\n"+body)
+            for o in pending:
+                whatsapp.send_reply_buttons(sender,f"{o['slot']} · {o['label']}\nDeclining frees this place. Your signup stays active.",
+                    [(f"offer27:accept:{o['id']}","Accept duty"),(f"offer27:decline:{o['id']}","Decline duty")])
+            return {"status":"festival_volunteer"}
         body = member["first_name"] + " " + (member.get("last_name") or "") + "\n" + body
     body = TITLE + "\n" + body
     sent = (whatsapp.send_festival_form(sender, controls, body) if isinstance(controls, str)

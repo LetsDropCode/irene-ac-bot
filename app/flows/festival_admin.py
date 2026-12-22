@@ -4,6 +4,7 @@ import re
 from psycopg2.extras import Json
 
 from app import whatsapp
+from app.flows import festival_responses as replies
 from app.flows import festival_plan as plan
 from app.flows import festival_window as window
 from app.db import get_cursor
@@ -56,6 +57,12 @@ def roster(cur, group, offset, source):
 
 
 def screen(cur, key, *, practice=False, sender="", raw=""):
+    if practice and (reply:=re.fullmatch(r"reply:([0-9]{1,10}):([0-9]{1,18}):(accept|decline)",key)):
+        try:
+            message=replies.respond(cur,True,int(reply[1]),int(reply[2]),reply[3]=="accept")
+        except ValueError:
+            message="Test duty changed. Reopen the practice roster."
+        return message,[HOME]
     if key in {"status","find"} or re.fullmatch(r"gaps:[0-9]{1,7}",key):
         return report(cur, practice, key, raw)
     if key.startswith(("plan", "info:", "toggle:", "commitplan:")):
@@ -82,7 +89,15 @@ def screen(cur, key, *, practice=False, sender="", raw=""):
     visible = plan.display(duties, shifts)
     back = (f"duty27:view:{mid}", "Volunteer details", "Cancel and review current duties")
     if action == "card":
-        return duty_summary(plan.display(duties, shifts, full=True)), [back, HOME]
+        statuses = replies.offers(cur,practice,int(mid))
+        choices=[]
+        if practice:
+            for slot,o in statuses.items():
+                if o["status"]=="Pending":
+                    for action in ("accept","decline"):
+                        choices.append((f"duty27:reply:{mid}:{o['id']}:{action}",action.title()+" · "+slot,o["label"]))
+        return duty_summary(plan.display(duties, shifts, full=True))+"\n"+"\n".join(
+            f"{slot}: {offer['status']}" for slot,offer in statuses.items()), choices+[back, HOME]
     if action == "view":
         body = f"{name} · #{mid}\n{person['phone']}\n{summary(saved)}\n{duty_summary(visible)}\nChoose a time slot."
         rows = [(f"duty27:slot:{mid}:{person['revision']}:{i}", slot, visible.get(slot, "Assign duty"))
@@ -134,7 +149,7 @@ def screen(cur, key, *, practice=False, sender="", raw=""):
         shift = shifts.get(role)
         if (not shift or not shift["enabled"] or shift["slot"] != slot or version != str(config["revision"])):
             return STALE
-        if not window.committee(shift["lead"]):
+        if not replies.valid_lead(cur,practice,shift["lead"]):
             return "Update the shift coordinator first.", [back]
         if plan.counts(cur, practice).get(role,0) >= shift["needed"]:
             return "Shift full. Choose another duty.", [back]
@@ -164,7 +179,8 @@ def screen(cur, key, *, practice=False, sender="", raw=""):
     else:
         cur.execute("""UPDATE festival_volunteers_2027 SET duties=%s,
                        revision=nextval('festival_revision_2027') WHERE member_id=%s""", (Json(duties), int(mid)))
-        note = "They can send MY DUTY. No message was sent."
+        note = "Send MY DUTY to respond. Check Alerts in the Hub for notification status."
+    replies.sync(cur,practice,int(mid),duties,shifts)
     return (f"Updated {name}.\n{duty_summary(plan.display(duties, shifts))}\n{note}",
             [(back[0], back[1], "Review other time slots"), HOME])
 

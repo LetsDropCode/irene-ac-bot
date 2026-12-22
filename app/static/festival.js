@@ -40,7 +40,7 @@ el('logout').onclick=async()=>{
 };
 let tab='Home',filters={},busy=false,limit=60;
 const panel=el('panel'),detail=el('detail'),tools=el('tools'),content=el('content');
-const pages=['Home','Overview','Volunteers','Duties','Vacancies','Reports','History','Setup'];
+const pages=['Home','Overview','Volunteers','Duties','Vacancies','Reports','History','Alerts','Settings'];
 function button(text,fn,cls=''){
   const b=node('button',text,cls);b.type='button';b.onclick=fn;return b;
 }
@@ -72,6 +72,7 @@ function match(p,s){
   if(!p.preferences.slots.includes(s.slot))return 'Unavailable';
   if(p.duties[s.slot])return 'Period occupied';
   if(overlap(p,s))return 'Time conflict';
+  if(state.offers.some(o=>o.volunteer===p.id&&o.duty===s.id&&o.status==='Declined'))return 'Previously declined';
   return p.preferences.roles.includes(s.role)?'Preferred':'Alternative';
 }
 function overlap(p,s){
@@ -88,6 +89,7 @@ function alerts(){
   }
   for(const p of state.people){
     const issues=[];
+    if(state.offers.some(o=>o.volunteer===p.id&&o.status==='Pending'))issues.push('Awaiting response');
     if(!Object.keys(p.duties).length)issues.push('Unassigned');
     if(!p.name.trim()||!p.phone||!p.preferences.roles.length||!p.preferences.slots.length)issues.push('Incomplete profile');
     for(const r of Object.values(p.duties)){
@@ -110,7 +112,7 @@ function overview(){
   const bar=node('progress','');bar.max=d.required||1;bar.value=d.filled;bar.setAttribute('aria-label','Coverage');
   hero.append(bar,node('p','Race day · '+remaining('2027-03-22T00:00')+'   /   '+(d.registration==='Closed'?'Registration closed':
     d.registration==='Open'?'Closes in '+remaining(d.end):'Opens in '+remaining(d.start))),
-    node('small',d.generic+' general assignments outside shift targets. One volunteer can cover several positions.'));
+    node('small',d.generic+' general assignments outside shift targets. Pending responses reserve places. A decline reopens the position.'));
   const trend=box('Daily recruitment');
   const roles=select(['All preferences',...d.roles],['',...d.roles],filters.role||'');
   roles.onchange=()=>{filters.role=roles.value;draw();};
@@ -180,7 +182,7 @@ function coverage(reset){
     const level=s.filled*2<s.needed?'critical':s.vacant?'partial':'';
     const count=field(s.vacant?s.vacant+' open':'Staffed',s.filled+' of '+s.needed,level==='critical'?'warn':level?'mid':'ok');
     const bar=node('progress','',level);bar.max=s.needed;bar.value=s.filled;count.append(bar);
-    root.append(line(button(s.name,()=>showShift(s)),field(s.start+' – '+s.end,s.role+' · '+s.point),field('Coordinator',mask(s.lead)),count));
+    root.append(line(button(s.name,()=>showShift(s)),field(s.start+' – '+s.end,s.role+' · '+s.point),field('Coordinator',leadName(s.lead)),count));
   }
   if(all)for(const s of state.disabled)root.append(line(button(s.name,()=>showShift(s)),node('b','Disabled'),node('small',s.start)));
 }
@@ -209,7 +211,8 @@ function draw(reset=false){
   if(['Duties','Vacancies'].includes(tab))coverage(reset);
   if(tab==='History')historyView(reset);
   if(tab==='Reports')reports(reset);
-  if(tab==='Setup')setup();
+  if(tab==='Settings'){settingsView();setup();}
+  if(tab==='Alerts')alertsView(reset);
 }
 let editing;
 function openPanel(title){
@@ -240,6 +243,7 @@ el('dismiss').onclick=()=>{if(!busy)panel.close();};
 function person(p){
   openPanel(p.name+' #'+p.id);
   detail.append(phone(p.phone),node('p','Preferences · '+p.preferences.roles.join(', ')),node('p',duties(p)||'No assignments','summary'));
+  responseRows(p);
   for(const slot of p.preferences.slots){
     const available=editing.shifts.filter(s=>s.slot===slot);
     const choices=available.map(s=>[s.name+' · '+s.start+' ('+s.vacant+' open)',s.id,s.role]);
@@ -262,16 +266,17 @@ function assign(p,slot,[title,target,role]){
 function showShift(s){
   openPanel(s.name);
   detail.append(node('p',s.role+' · '+s.slot+'\nReport '+s.report+' · '+s.start+' – '+s.end+' SAST\n'+s.point+'\n'+s.task,'summary'),
-    node('b','Coordinator '),phone(s.lead));
+    node('b',leadName(s.lead)+' '),phone(s.lead));
   const controls=node('div','','row');
   controls.append(button('Edit shift',()=>shiftForm(s)),button(s.enabled?'Disable':'Enable',()=>review({action:'toggle',target:s.id},(s.enabled?'Disable ':'Enable ')+s.name+' · '+s.start)));
   detail.append(controls);
   if(!s.enabled)return;
   detail.append(node('h3',s.filled+' of '+s.needed+' assigned · '+s.vacant+' vacant'));
-  const order=['Assigned','Preferred','Alternative','Period occupied','Time conflict'];
+  const order=['Assigned','Preferred','Alternative','Period occupied','Time conflict','Previously declined'];
   const matches=editing.people.map(p=>[p,match(p,s)]).filter(([,m])=>order.includes(m)).sort((a,b)=>order.indexOf(a[1])-order.indexOf(b[1]));
   for(const [p,m] of matches){
-    const r=line(button(p.name+' #'+p.id,()=>person(p)),field(m,mask(p.phone)));
+    const pending=editing.offers.find(o=>o.volunteer===p.id&&o.duty===s.id&&['Pending','Accepted'].includes(o.status));
+    const r=line(button(p.name+' #'+p.id,()=>person(p)),field(pending?.status||m,mask(p.phone)));
     if(['Preferred','Alternative'].includes(m)&&s.vacant&&s.activeLead)r.append(button('Assign',()=>assign(p,s.slot,[s.name+' · '+s.start,s.id,s.role])));
     if(m==='Assigned')r.append(phone(p.phone));
     detail.append(r);
@@ -298,7 +303,7 @@ function shiftForm(s={}){
   form([['Availability',choose(editing.slots,s.slot)],['Preference category',choose(editing.roles,s.role)],
     ['Report',input('time',s.report)],['Start',input('time',s.start)],['End',input('time',s.end)],
     ['Volunteers required',input('number',s.needed||1)],['Duty name',input('text',s.name,24)],
-    ['Meeting point',input('text',s.point,70)],['Coordinator',select(leads.map(mask),leads,s.lead||leads[0])],
+    ['Meeting point',input('text',s.point,70)],['Coordinator',select(leads.map(leadName),leads,s.lead||leads[0])],
     ['Responsibilities',input('text',s.task,90)]],v=>review({action:'shift',fields:[s.id?s.id.slice(1):'NEW',...v]},
     v[6]+' · '+editing.roles[v[1]-1]+' · '+editing.slots[v[0]-1]+'\nReport '+v[2]+' · '+v[3]+' – '+v[4]+' SAST\nRequired: '+v[5]+'\nMeet: '+v[7]+'\nCoordinator: '+mask(v[8])+'\n'+v[9]));
 }
@@ -394,6 +399,9 @@ function home(){
   quick('Get a roster','Download Excel or PDF',()=>navigate('Reports'));
   if(practice)quick('Add test volunteer','Try a signup and assignment',()=>signup());
   else quick('My signup',d.me?'Review or withdraw':'Register when open',()=>signup(d.people.find(p=>p.id===d.me)));
+  quick('Duty responses',d.offers.filter(o=>o.status==='Pending').length+' pending · '+d.offers.filter(o=>o.status==='Accepted').length+' accepted',()=>navigate('Alerts'));
+  quick('Roster alerts',d.alerts.filter(a=>!a.seen&&a.recipient!=='volunteer').length+' unreviewed',()=>navigate('Alerts'));
+  quick('Coordinators and settings','Contacts and notifications',()=>navigate('Settings'));
   quick('WhatsApp guide','Commands and access',guide);
   content.append(shortcuts);
   const grid=node('div','','home-grid');
@@ -434,5 +442,97 @@ function guide(){
   for(const [cmd,desc] of [['ADMIN','Roster and setup'],['STATUS','Recruitment totals'],['VACANCIES','Understaffed shifts'],['FIND #1','Find a volunteer'],['WEB','New sign-in code']]){
     detail.append(line(node('b',prefix+cmd),node('span',desc)));
   }
-  detail.append(node('p','A volunteer can send MY DUTY to see official assignments. Saving a change does not send a notification.'));
+  detail.append(node('p','A volunteer can send MY DUTY to see official assignments. Volunteers send VOLUNTEER ALERTS ON for duty updates. Coordinators send FESTIVAL ALERTS ON for roster changes.'));
+}
+
+function leadName(number){
+  const c=state.contacts.find(v=>v.phone===number);
+  return c?c.name+' · '+c.area+' · '+mask(number):mask(number);
+}
+function contactForm(c){
+  openPanel(c?'Edit coordinator':'Add coordinator');
+  detail.append(node('p','Use a responsibility such as Water point 2. Assign this person to a shift in Duties. Assigned volunteers see their coordinator’s number. This does not grant committee access.'));
+  const number=input('tel',c?.phone,20);number.readOnly=!!c;
+  form([['Name',input('text',c?.name,50)],['WhatsApp number',number],['Responsibility',input('text',c?.area,70)],
+    ['Status',select(['Active','Inactive'],['on','off'],c&&!c.active?'off':'on')]],
+    fields=>review({action:'contact',fields},fields[0]+' · '+fields[2]+'\n'+fields[1]+'\n'+(fields[3]==='on'?'Active':'Inactive')+'\nCoordinator access only. No invitation will be sent.'));
+}
+function settingsView(){
+  const directory=box('Coordinators');
+  directory.append(button('Add coordinator',()=>contactForm(),'primary'),node('p','Add water-point, marshal and other area leads here. Then select the coordinator when creating or editing a shift. Only the four committee numbers can access this Hub.'));
+  for(const c of state.contacts){
+    const n=state.shifts.filter(s=>s.lead===c.phone).length;
+    directory.append(line(field(c.name,c.area),phone(c.phone),field(c.active?n+' shifts':'Inactive',
+      practice?'Simulation only':c.opted?'WhatsApp on':'Not opted in'),button('Edit',()=>contactForm(c))));
+  }
+  const n=state.notifications,notify=box('WhatsApp notifications');
+  notify.append(node('p',practice?'Practice records simulated notifications only. No WhatsApp messages are sent.':
+    'Volunteers opt in with VOLUNTEER ALERTS ON. Coordinators and committee members send FESTIVAL ALERTS ON from their own phone. Send the same command ending in OFF to unsubscribe.'));
+  for(const [key,title,description] of [
+    ['notify_volunteers','Assignment updates','New, reassigned, updated and removed duties'],
+    ['notify_leads','Roster alerts','Declines, withdrawals and reduced availability']]){
+    const row=line(field(title,description),node('b',n[key]?'Enabled':'Paused',n[key]?'ok':'warn'));
+    row.append(button(n[key]?'Pause':'Enable',()=>{
+      openPanel(title);
+      const next={...n,[key]:!n[key]};
+      review({action:'notifications',fields:[next.notify_volunteers?'on':'off',next.notify_leads?'on':'off']},
+        (n[key]?'Pause ':'Enable ')+title.toLowerCase()+' for this environment. Earlier alerts are not resent.');
+    }));notify.append(row);
+  }
+  notify.append(button(state.rosterOpted?'Stop my roster alerts':'Opt into roster alerts',()=>{
+    openPanel('My roster alerts');
+    review({action:'subscribe',target:state.rosterOpted?'off':'on'},state.rosterOpted?'Stop roster alerts for my number.':'Receive committee roster changes via WhatsApp.');
+  }));
+  if(state.me){
+    const p=state.people.find(x=>x.id===state.me);
+    notify.append(button(p.opted?'Stop my duty alerts':'Opt into duty alerts',()=>{
+      openPanel('My duty alerts');review({action:'memberAlerts',member:p.id,target:p.opted?'off':'on'},'Change my personal assignment notifications.');
+    }));
+  }
+}
+function responseRows(p){
+  const offers=editing.offers.filter(o=>o.volunteer===p.id&&['Pending','Accepted'].includes(o.status));
+  detail.append(node('small',practice?'Test responses are simulated.':p.opted?'WhatsApp duty updates enabled':'No WhatsApp opt-in. Volunteer can still send MY DUTY.'));
+  for(const o of offers){
+    const row=node('div','','row');
+    row.append(field(o.label+' · '+o.status,o.slot,o.status==='Accepted'?'ok':'mid'));
+    if(o.status==='Pending'&&(practice||editing.me===p.id)){
+      for(const action of ['accept','decline']){
+        row.append(button(action==='accept'?'Accept duty':'Decline duty',()=>review(
+          {action,member:p.id,target:String(o.id)},p.name+' · '+o.label+'\n'+(action==='accept'?'Confirm this duty.':'Free this position. Other duties and registration stay active.'))));
+      }
+    }
+    detail.append(row);
+  }
+}
+function alertsView(reset){
+  if(reset){
+    control('response','All responses',['Pending','Accepted','Declined','Withdrawn','Changed','Availability removed'].map(k=>[k,k]));
+    control('unread','All alerts',[['Unacknowledged','yes']]);
+    control('kind','All alert types',['Assignment','Removed','Declined','Withdrawn','Availability removed'].map(k=>[k,k]));
+  }
+  const data=state.alerts.filter(a=>(!filters.unread||!a.seen)&&(!filters.kind||filters.kind===a.kind));
+  const inbox=box('Notification log · '+data.length);
+  inbox.append(node('p',practice?'Simulation only. Contact details stay in the practice plan.':'Meta accepted means the provider accepted the request. It does not confirm delivery. Acknowledging an alert marks it reviewed for the committee.'));
+  for(const a of data.slice(0,limit)){
+    const r=line(field(a.kind+' · #'+a.volunteer,a.created.slice(0,16).replace('T',' ')+' SAST'),node('span',a.message),
+      field(a.status,a.recipient==='volunteer'?'Volunteer':a.recipient==='hub'?'Committee':mask(a.recipient)));
+    const buttons=node('div','','row');
+    if(!a.seen)buttons.append(button('Acknowledge',()=>{openPanel('Review');review({action:'seen',member:a.id},'Mark this alert as reviewed for the committee?');}));
+    else buttons.append(node('small','Reviewed'));
+    if(['Rejected','Template unavailable','Not opted in','Paused','Hub only'].includes(a.status))buttons.append(button('Retry',()=>{
+      openPanel('Retry alert');review({action:'retry',member:a.id},a.message+'\nRecheck eligibility and queue this update if still applicable.');
+    }));
+    r.append(buttons);inbox.append(r);
+  }
+  if(!data.length)inbox.append(node('p','No alerts for this view.'));
+  more(inbox,data.length);
+  const list=state.offers.filter(o=>!filters.response||filters.response===o.status);
+  const replies=box('Duty responses · '+list.length);
+  for(const o of list.slice(0,limit)){
+    const p=state.people.find(p=>p.id===o.volunteer);
+    replies.append(line(field(o.label,o.slot),field(o.status,o.changed.slice(0,16).replace('T',' '),o.status==='Accepted'?'ok':o.status==='Pending'?'mid':'warn'),
+      p?button(p.name+' #'+p.id,()=>person(p)):node('span','Former volunteer #'+o.volunteer)));
+  }
+  more(replies,list.length);
 }

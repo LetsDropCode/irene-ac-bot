@@ -1,11 +1,10 @@
 """Committee edits share the bot's shift, schedule and assignment validation."""
-import os
 import re
 
 from psycopg2.extras import Json
 from pydantic import BaseModel, ConfigDict, Field
 from app.flows import festival_admin as admin, festival_plan as plan, festival_window as window
-from app.flows import festival_volunteers as volunteers
+from app.flows import festival_volunteers as volunteers, festival_responses as replies
 
 
 class Change(BaseModel):
@@ -34,9 +33,8 @@ def enrich(cur, d, sender):
     def stamp(t):
         return t.astimezone(window.TZ).strftime("%Y-%m-%dT%H:%M") if t else ""
     d.update(window=w["revision"],start=stamp(w["opens"]),end=stamp(w["closes"]),
-             slots=volunteers.SLOTS,roles=volunteers.ROLES,
-             leads=[n.strip().lstrip("+") for n in os.getenv("FESTIVAL_2027_COMMITTEE","").split(",")
-                    if window.committee(n.strip().lstrip("+"))])
+             slots=volunteers.SLOTS,roles=volunteers.ROLES)
+    replies.enrich(cur,d,sender)
     if practice:
         d["registration"]="Closed" if not w["opens"] or w["instant"]>=w["closes"] else (
             "Scheduled" if w["instant"]<w["opens"] else "Open")
@@ -45,7 +43,7 @@ def enrich(cur, d, sender):
     d["disabled"] = [dict(s,id=k) for k,s in shifts.items() if not s["enabled"]]
     for s in d["shifts"]:
         s["mine"] = s["lead"] == sender
-        s["activeLead"] = window.committee(s["lead"])
+        s["activeLead"] = s["lead"] in d["leads"]
     d["me"] = next((p["id"] for p in d["people"] if p["phone"]==sender),None) if not practice else None
     cur.execute("""SELECT id,occurred,kind,volunteer,detail,channel,editor
                    FROM festival_history_2027 WHERE practice=%s ORDER BY id DESC""",(practice,))
@@ -75,6 +73,11 @@ def change(cur, sender, c):
     config = plan.load(cur,practice,True)
     if config["revision"] != c.revision:
         raise ValueError("Duty setup changed. Refresh and review.")
+    if c.action in {"contact","notifications","subscribe","accept","decline","seen","memberAlerts","retry"}:
+        message=replies.web_action(cur,sender,c,config["shifts"])
+        if c.action in {"contact","notifications","subscribe","memberAlerts","retry"}:
+            audit(cur,sender,message,practice)
+        return message
     if c.action == "assign":
         target = c.target
         if re.fullmatch("@[0-9]{1,7}",target):
@@ -121,11 +124,13 @@ def signup(cur,sender,c):
         if not person:
             raise ValueError("Practice volunteer changed. Refresh and review.")
         if remove:
+            replies.sync(cur,True,c.member,{},plan.load(cur,True)["shifts"],"Withdrawn")
             cur.execute("DELETE FROM festival_practice_2027 WHERE member_id=%s",(c.member,))
         else:
             duties={k:v for k,v in person["duties"].items() if k in entry["slots"]}
             cur.execute("""UPDATE festival_practice_2027 SET confirmed=%s,duties=%s,revision=revision+1
                            WHERE member_id=%s""",(Json(entry),Json(duties),c.member))
+            replies.sync(cur,True,c.member,duties,plan.load(cur,True)["shifts"],"Availability removed")
         return "Practice roster updated."
     cur.execute("SELECT id FROM members WHERE phone=%s AND popia_acknowledged AND first_name<>'' FOR UPDATE",(sender,))
     member=cur.fetchone()

@@ -23,7 +23,10 @@ def route_message(actions: ModuleType, sender: str, text: str | None, button: di
     if text:
         text = raw_text.upper()
     admin_sender = actions.is_admin(sender)
-    from app.flows import festival_volunteers
+    from app.flows import festival_volunteers, festival_responses
+    response = festival_responses.handle(actions,sender,text,button)
+    if response is not None:
+        return response
     festival_key = (button or {}).get("id", "")
     if text in {"VOLUNTEER WEB", "VOLUNTEER TEST WEB"} or festival_key in {"duty27:web","duty27:test:web"}:
         from app.festival_dashboard import issue

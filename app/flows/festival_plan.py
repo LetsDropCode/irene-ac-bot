@@ -3,7 +3,7 @@ import re
 import secrets
 from psycopg2.extras import Json
 
-from app.flows import festival_window
+from app.flows import festival_responses as replies
 from app.flows.festival_volunteers import SLOTS, ROLES
 
 BACK = ("duty27:plan:0", "Duty setup", "See shifts and staffing")
@@ -35,7 +35,7 @@ def display(duties, shifts, full=False):
             for slot, r in duties.items()}
 
 
-def parse(raw):
+def parse(raw,cur,practice):
     fields = [x.strip() for x in raw.split("|")]
     if len(fields) != 5:
         raise ValueError
@@ -54,7 +54,7 @@ def parse(raw):
     lead = lead.removeprefix("+")
     if lead.startswith("0"):
         lead = "27" + lead[1:]
-    if not festival_window.committee(lead):
+    if not replies.valid_lead(cur,practice,lead):
         raise ValueError
     return target.upper(), dict(slot=SLOTS[int(slot)-1], role=ROLES[int(role)-1], report=report,
         start=start, end=end, needed=int(needed), name=name, point=point, lead=lead, task=task, enabled=True)
@@ -68,7 +68,7 @@ def guide(practice, sender):
     return (f"Send this format (22 March, SAST)\n{command(practice)} NEW 2 3 05:00 05:30 09:00 4"
             f" | East marshals | Gate B | {sender} | Direct runners\n"
             "After NEW enter period, role, report, start, end and people needed. Then add name, meeting point, "
-            "committee phone and duties separated by |. Replace NEW with the shift number to edit.\n"
+            "coordinator phone and duties separated by |. Replace NEW with the shift number to edit.\n"
             "Periods: 1 Before · 2 During · 3 After\n" +
             " · ".join(f"{i} {r}" for i, r in enumerate(ROLES, 1)) +
             "\nOnce configured, only enabled shifts can be assigned in that period.")
@@ -114,9 +114,9 @@ def manage(cur, practice, sender, key, raw):
         s["enabled"] = not s["enabled"]
     elif raw:
         try:
-            target, s = parse(raw[len(command(practice)):].strip())
+            target, s = parse(raw[len(command(practice)):].strip(),cur,practice)
         except ValueError:
-            return "Check times, headcount, fields and committee number.\n"+guide(practice,sender), [BACK]
+            return "Check times, headcount, fields and coordinator number.\n"+guide(practice,sender), [BACK]
         sid = "@"+(str(len(shifts)+1) if target == "NEW" else target)
         if target != "NEW":
             if sid not in shifts:
@@ -129,8 +129,8 @@ def manage(cur, practice, sender, key, raw):
         return "Reassign volunteers before disabling or changing shift times.", [BACK]
     if used.get(sid,0) > s["needed"]:
         return "Required headcount cannot be below current assignments.", [BACK]
-    if not festival_window.committee(s["lead"]) and s["enabled"]:
-        return "Choose a current committee coordinator.", [BACK]
+    if not replies.valid_lead(cur,practice,s["lead"]) and s["enabled"]:
+        return "Choose a current coordinator.", [BACK]
     if any(k != sid and v["name"].casefold()==s["name"].casefold() and v["start"]==s["start"]
            for k,v in shifts.items()):
         return "Use a distinct shift name or start time.", [BACK]
@@ -140,6 +140,12 @@ def manage(cur, practice, sender, key, raw):
         shifts[sid] = s
         cur.execute("UPDATE festival_plan_2027 SET shifts=%s,revision=revision+1 WHERE practice=%s",
                     (Json(shifts),practice))
+        if old and any(old[k]!=s[k] for k in ("role","name","point","lead","task")):
+            table = "festival_practice_2027" if practice else "festival_volunteers_2027"
+            cur.execute(f"SELECT member_id,duties FROM {table} WHERE duties->>%s=%s ORDER BY member_id FOR UPDATE",
+                        (s["slot"],sid))
+            for person in cur.fetchall():
+                replies.sync(cur,practice,person["member_id"],person["duties"],shifts,refresh=sid)
         return "Saved. "+body, [BACK, HOME]
     token = secrets.token_hex(10)
     cur.execute("""INSERT INTO festival_plan_preview_2027 VALUES (%s,%s,%s,now()+interval '15 minutes',%s,%s,%s)

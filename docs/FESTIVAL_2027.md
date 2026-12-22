@@ -38,8 +38,7 @@ confirmed signups begin unassigned. The Meta signup form stays unchanged.
 5. To reassign, choose another role in that slot. Remove duty clears only that slot.
    If the signup or roster changed during review, reopen it before retrying.
 
-Members can send MY DUTY or MY VOLUNTEER. Changes do not trigger outbound
-notifications. Removing availability cancels duties for those slots. Withdrawal
+Members can send MY DUTY or MY VOLUNTEER. Opt into assignment updates with VOLUNTEER ALERTS ON. Removing availability cancels duties for those slots. Withdrawal
 removes all assignments. Changing role preferences alone preserves assignments.
 
 ## Committee and registration dates
@@ -74,7 +73,7 @@ Choose **Duty setup** from VOLUNTEER ADMIN TEST to practise. Use VOLUNTEER
 ADMIN for live configuration. The two plans are separate. Nothing copies over.
 Choose **Create or edit** to get an example using your committee number.
 
-Send this example after replacing the coordinator placeholder with a committee
+Send this example after replacing the coordinator placeholder with a active coordinator
 WhatsApp number. A South African local number or international format works.
 
 ```text
@@ -90,7 +89,7 @@ Only your latest preview in that environment can be confirmed.
   4 Water point, 5 Start and finish, 6 Setup and cleanup, 7 Standby.
 - Times are reporting, start and end in SAST on race day. Then enter the required
   headcount (1–999). This example requires four people.
-- Separate the name (24 characters), meeting point (70), committee number and
+- Separate the name (24 characters), meeting point (70), coordinator number and
   responsibilities (90) with vertical bars. Assigned volunteers see that number.
 - Create one entry per shift. Use distinct names or start times. Open an entry
   for its copyable edit command or to disable or re-enable it. Move volunteers
@@ -104,8 +103,7 @@ periods keep the original role choices without headcount limits.
 Open a volunteer and choose their available period. Review staffing, select the
 shift and confirm. A full shift or a time conflict from reporting through end
 blocks assignment. One duty per period applies. **View duty card** shows the
-instructions. In live registration members can send MY DUTY. No messages are
-sent automatically. Test with Test Alex before opening registration.
+instructions. In live registration members can send MY DUTY. Opted-in volunteers receive assignment updates. Test with Test Alex before opening registration.
 
 ## Recruitment dashboard and search
 
@@ -146,8 +144,7 @@ Remove that duty and check both places reopen. The official roster stays separat
 Sign in again with VOLUNTEER WEB or VOLUNTEER TEST WEB. The four committee
 numbers can now edit. Check **Official** or **Practice** before confirming.
 The bot and website share one PostgreSQL roster per mode. After a web save,
-request a new WhatsApp status or MY DUTY to see the latest details. No automatic
-assignment messages are sent. An older screen can be rejected after another edit.
+request a new WhatsApp status or MY DUTY to see the latest details. Notification status appears in Alerts. An older screen can be rejected after another edit.
 Close the panel, refresh and review the latest values before trying again.
 
 - **Overview** tracks enabled positions, race and registration countdowns,
@@ -183,3 +180,47 @@ the official counts remain unchanged. Practice records are never copied to live.
 your coordinator shifts, items requiring attention and recent changes. Use the
 shortcuts to allocate volunteers, set registration dates, create shifts and
 download reports. **WhatsApp guide** shows commands for the selected environment.
+
+## Responses, alerts and coordinator settings
+
+In **Settings → Add coordinator**, give the person's name, WhatsApp number and
+responsibility, for example Water point 2. Use a local SA number or include the
+country code. Only add people who agree to have their number shown to assigned
+volunteers. Adding a contact does not grant dashboard or general admin access.
+Choose that contact when creating or editing a shift in **Duties**. To change
+a number, add the new contact, reassign active shifts and deactivate the old
+entry. This also cancels the old contact's alert subscription.
+
+- Volunteers choose **Enable duty alerts** after signing up or send
+  **VOLUNTEER ALERTS ON**. Use **VOLUNTEER ALERTS OFF** to unsubscribe.
+- Coordinators send **FESTIVAL ALERTS ON** from their own number to receive
+  roster changes for their shifts. Committee members can use the same command
+  or **Settings → Opt into roster alerts** for event-wide coverage. Use
+  **FESTIVAL ALERTS OFF** to stop. Adding someone never signs them up.
+- Send **MY DUTY** to see each pending assignment and accept or decline using
+  the buttons or the numbered commands shown in the message. Each pending
+  assignment reserves one position. Declining frees only that position.
+  Withdrawal cancels every duty. The committee cannot answer for a live
+  volunteer. A committee member can respond to their own duties on the web.
+- Changing an assigned role, meeting point, duty instructions, coordinator or
+  name requests a new response. Changing only headcount preserves acceptance.
+- **Alerts** shows responses, delivery attempts, withdrawals, declines and
+  availability removals. Acknowledge reviewed alerts. The roster stays current
+  even if notifications are paused or no one has opted in. Meta accepted
+  records provider acceptance, not proof of handset delivery. Check uncertain
+  sends before taking any manual action. Use Retry for eligible blocked alerts.
+- **Settings** controls duty and roster notifications independently. The
+  scheduled job runner processes queued updates. Only opted-in recipients
+  are eligible and both templates require Meta approval. No automatic resend
+  occurs when settings are re-enabled.
+
+### Rehearsal
+
+Use **VOLUNTEER TEST WEB**. Add a fictional coordinator, configure a water
+point shift, assign an available practice volunteer, then select their name
+in Alerts. Accept one test duty and decline another. Check the vacancy count.
+Withdraw a test signup from its profile and review the resulting roster alert.
+The WhatsApp practice duty card also supports simulated responses. Practice
+contacts, subscriptions and pauses are independent. No practice alert goes
+to the live job queue or Meta. Include contacts, offers and alerts in post-event
+data cleanup.
