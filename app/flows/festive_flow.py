@@ -71,6 +71,7 @@ def menu(sender, actor, state, body, options, page=0):
     if len(body) > 950:
         say(sender, body)
         body = "🎄 Review the details above, then choose an action."
+    state["menu_day"] = domain.now().date().isoformat()
     state.update(options=options, shown=[r[0] for r in shown], page=page, body=body)
     save_chat(actor, state)
     if not shown:
@@ -243,9 +244,21 @@ def render(sender, actor, state, response):
             )
 
 
-def calendar(sender, actor, state, page=0):
+def upcoming_runs(actor):
+    today = domain.now().date()
     with get_cursor() as cur:
-        rows = domain.calendar(cur, actor)
+        return [r for r in domain.calendar(cur, actor) if r["run_date"] >= today]
+
+
+def calendar(sender, actor, state, page=0):
+    rows = upcoming_runs(actor)
+    client = state.get("client", "auto")
+    state.clear()
+    state["client"] = client
+    if not rows:
+        save_chat(actor, state)
+        say(sender, "There are no upcoming festive runs.")
+        return
     labels = {
         "OPEN": "Host needed",
         "HOST_ASSIGNED": "Details pending",
@@ -274,13 +287,11 @@ def calendar(sender, actor, state, page=0):
 
 
 def host_home(sender, actor, state):
-    with get_cursor() as cur:
-        rows = domain.calendar(cur, actor)
+    rows = upcoming_runs(actor)
     bookings = [
         (row, h["host_role"])
         for row in rows
-        if row["run_date"] >= domain.now().date()
-        and row["status"] not in {"CANCELLED", "COMPLETED"}
+        if row["status"] not in {"CANCELLED", "COMPLETED"}
         for h in row["hosts"]
         if h["member_id"] == actor
     ]
@@ -427,8 +438,14 @@ def handle(actions, sender, raw_text, button):
         if profile:
             active = chat_state(profile["id"])
             recognized = bool(
-                active.get("kind") in {"ADMIN", "MANAGE", "HOST"}
-                and active.get("mode") in {"form", "admin_home", "admin_search_results"}
+                (
+                    active.get("mode") == "calendar"
+                    or (
+                        active.get("kind") in {"ADMIN", "MANAGE", "HOST"}
+                        and active.get("mode")
+                        in {"form", "admin_home", "admin_search_results"}
+                    )
+                )
                 and active.get("shown")
             )
     if not recognized and (
@@ -516,6 +533,24 @@ def handle(actions, sender, raw_text, button):
                 if not 0 <= number < len(state.get("shown", [])):
                     raise domain.FestiveError("Choose one of the numbers shown.")
                 key = state["shown"][number]
+            today = domain.now().date().isoformat()
+            stale_menu = state.get("menu_day") != today
+            if (
+                key.startswith(
+                    ("festive:run:", "festive:directions:", "festive:route:")
+                )
+                and key.rsplit(":", 1)[1] < today
+            ):
+                calendar(sender, actor, state)
+                return {"status": "festive"}
+            if (
+                key.startswith(("festive:page:", "festive:pick:", "festive:resume:"))
+                and stale_menu
+                and (state.get("kind") == "HOST" or state.get("hosting_only"))
+                and state.get("screen") in {"HOST_HOME", "CHOOSE"}
+            ):
+                host_home(sender, actor, state)
+                return {"status": "festive"}
             if key.startswith(("festive:resume:", "festive:host:")):
                 if key not in state.get("shown", []):
                     raise domain.FestiveError("Send HOST for your latest bookings.")
@@ -548,6 +583,9 @@ def handle(actions, sender, raw_text, button):
                     calendar(sender, actor, state)
             elif key.startswith("festive:calendar:"):
                 calendar(sender, actor, state, int(key.rsplit(":", 1)[1]))
+            elif key.startswith("festive:page:") and state.get("mode") == "calendar":
+                page = int(key.rsplit(":", 1)[1]) if not stale_menu else 0
+                calendar(sender, actor, state, page)
             elif key.startswith("festive:page:"):
                 menu(
                     sender,
