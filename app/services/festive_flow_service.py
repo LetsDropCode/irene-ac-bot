@@ -157,6 +157,41 @@ def prepare_edit(token, actor):
         if prior:
             state["data"].update(prior["checkpoint"]["values"])
             state["data"]["summary"] += " Restored your last review."
+        elif not state["data"].get("location_description"):
+            # Recover an interrupted form only for its author and unchanged run.
+            # A rejected review is not a saved draft or a submission.
+            cur.execute(
+                """SELECT state->'data' AS entered FROM festive_run_sessions
+                   WHERE member_id=%s AND kind = ANY(%s) AND expires_at>now()
+                   AND state->'selected'->>'day'=%s AND state->'selected'->>'revision'=%s
+                   AND state->>'screen'='DETAILS'
+                   AND state->'data'->>'error'='Check location description (maximum 300 characters).'
+                   ORDER BY created_at DESC LIMIT 1""",
+                (
+                    actor,
+                    ["ADMIN"] if session["kind"] == "ADMIN" else ["HOST", "MANAGE"],
+                    day,
+                    str(selected["revision"]),
+                ),
+            )
+            rejected = cur.fetchone()
+            if rejected:
+                entered = rejected["entered"]
+                text = entered.get("location_description")
+                if (
+                    isinstance(text, str)
+                    and 300 < len(text) <= domain.TEXT_FIELDS["location_description"]
+                ):
+                    state["data"].update(
+                        {
+                            k: entered[k]
+                            for k in DETAIL_FIELDS
+                            if isinstance(entered.get(k), str)
+                        }
+                    )
+                    state["data"]["summary"] += (
+                        " Recovered unsaved details. Please review before saving."
+                    )
         if selected.get("pending_review"):
             state["data"]["summary"] += (
                 " Saving as a draft removes this run from review."

@@ -7,7 +7,7 @@ OUT = Path(__file__).resolve().parents[1] / "app" / "flows" / "assets"
 TEXT_FIELDS = {
     "title": ("Run title", 80),
     "meeting_point": ("Meeting point", 120),
-    "location_description": ("Meeting instructions", 300),
+    "location_description": ("Meeting instructions", 600),
     "start_time": ("Start time (HH:MM)", 5),
     "distances": ("Distances: 5km, 10km", 80),
     "route_description": ("Route descriptions", 600),

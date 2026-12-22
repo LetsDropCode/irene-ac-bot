@@ -426,6 +426,44 @@ class CaptainUXIntegrationTests(unittest.TestCase):
         os.environ,
         {
             "FESTIVE_FLOWS_READY": "true",
+            "FESTIVE_EDIT_FLOW_ID": "edit-test",
+            "FESTIVE_FLOW_PRIVATE_KEY_PATH": "test",
+        },
+    )
+    def test_recover_long_meeting_instructions_without_submitting(self):
+        self.call(base.s.book, self.lead, base.DAY, "LEAD")
+        for admin_role, n in ((False, 574), (True, 427)):
+            token, r = self.open_native_edit(admin_role)
+            self.assertEqual(r["data"]["location_description"], "")
+            values = dict(
+                base.DETAILS,
+                location_description="A" * (n - 2) + "\nB",
+                save_mode="submit",
+            )
+            with (
+                patch.dict(base.s.TEXT_FIELDS, {"location_description": 300}),
+                patch.object(
+                    base.s,
+                    "validate_details",
+                    side_effect=base.s.FestiveError(
+                        "Check location description (maximum 300 characters)."
+                    ),
+                ),
+            ):
+                failed = self.step(token, r, **values)
+                self.assertEqual(failed["screen"], "DETAILS")
+            token, r = self.open_native_edit(admin_role)
+            self.assertEqual(
+                r["data"]["location_description"], values["location_description"]
+            )
+            self.assertEqual(r["data"]["save_mode"], "draft")
+            self.assertEqual(self.step(token, r, **values)["screen"], "REVIEW")
+            self.assertFalse(self.sql("SELECT 1 FROM festive_run_details"))
+
+    @patch.dict(
+        os.environ,
+        {
+            "FESTIVE_FLOWS_READY": "true",
             "FESTIVE_HOST_FLOW_ID": "host-test",
             "FESTIVE_EDIT_FLOW_ID": "edit-test",
             "FESTIVE_FLOW_PRIVATE_KEY_PATH": "test",

@@ -33,7 +33,7 @@ TRANSITIONS = {
 TEXT_FIELDS = {
     "title": 80,
     "meeting_point": 120,
-    "location_description": 300,
+    "location_description": 600,
     "route_description": 600,
     "pace_information": 160,
     "safety_notes": 500,
@@ -196,6 +196,20 @@ def validate_details(data, complete=False):
     clean = {}
     for key, maximum in TEXT_FIELDS.items():
         value = data.get(key, "")
+        if key == "location_description":
+            if not isinstance(value, str):
+                raise FestiveError(
+                    "Enter meeting instructions as text or leave them blank."
+                )
+            value = value.replace("\r\n", "\n").replace("\r", "\n")
+            if len(value) > maximum:
+                raise FestiveError(
+                    f"Meeting instructions are {len(value)} characters. Shorten them to {maximum} or fewer."
+                )
+            if any(ord(c) < 32 and c not in "\n\t" for c in value):
+                raise FestiveError(
+                    "Remove unsupported control characters from Meeting instructions."
+                )
         if (
             not isinstance(value, str)
             or len(value) > maximum
