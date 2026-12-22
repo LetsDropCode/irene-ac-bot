@@ -23,6 +23,9 @@ def route_message(actions: ModuleType, sender: str, text: str | None, button: di
     if text:
         text = raw_text.upper()
     admin_sender = actions.is_admin(sender)
+    from app.flows import festival_volunteers
+    if festival_volunteers.matches(text, button):
+        return festival_volunteers.handle(actions, sender, text, button)
     from app.flows.festive_flow import handle as handle_festive
     if button and button.get("id") == "club_runs":
         from app.services.festive_config import enabled

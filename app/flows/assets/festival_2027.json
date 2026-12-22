@@ -1,0 +1,89 @@
+{
+  "version": "7.3",
+  "screens": [
+    {
+      "id": "SIGNUP",
+      "title": "Festival Run \u00b7 22 Mar 2027",
+      "terminal": true,
+      "success": true,
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "signup",
+            "children": [
+              {
+                "type": "CheckboxGroup",
+                "name": "slots",
+                "label": "When can you help?",
+                "required": true,
+                "data-source": [
+                  {
+                    "id": "1",
+                    "title": "Before the race"
+                  },
+                  {
+                    "id": "2",
+                    "title": "During the race"
+                  },
+                  {
+                    "id": "3",
+                    "title": "After the race"
+                  }
+                ]
+              },
+              {
+                "type": "CheckboxGroup",
+                "name": "roles",
+                "label": "Preferred duties",
+                "required": true,
+                "data-source": [
+                  {
+                    "id": "1",
+                    "title": "Registration"
+                  },
+                  {
+                    "id": "2",
+                    "title": "Parking"
+                  },
+                  {
+                    "id": "3",
+                    "title": "Route marshal"
+                  },
+                  {
+                    "id": "4",
+                    "title": "Water point"
+                  },
+                  {
+                    "id": "5",
+                    "title": "Start and finish"
+                  },
+                  {
+                    "id": "6",
+                    "title": "Setup and cleanup"
+                  },
+                  {
+                    "id": "7",
+                    "title": "Standby"
+                  }
+                ]
+              },
+              {
+                "type": "Footer",
+                "label": "Review in chat",
+                "on-click-action": {
+                  "name": "complete",
+                  "payload": {
+                    "slots": "${form.slots}",
+                    "roles": "${form.roles}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

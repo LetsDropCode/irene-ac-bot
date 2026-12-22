@@ -845,6 +845,8 @@ def extract_whatsapp_message(payload: dict):
                     button = {"id": "update:form", "data": flow_data}
                 elif token.startswith("club."):
                     button = {"id": "club_form", "data": flow_data}
+                elif token.startswith("festival27."):
+                    button = {"id": "festival27:form", "data": flow_data}
                 elif token.startswith("member."):
                     button = {"id": "member:completion", "data": flow_data}
                 elif token.startswith("festive."):

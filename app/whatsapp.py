@@ -889,6 +889,7 @@ def send_club_hub(to):
     from app.services.festive_config import enabled
     rows = [
         ("menu_news", "Club news", "See the latest bot updates."),
+        ("festival27:open", "Festival volunteers", "Irene Festival Run · 22 March 2027"),
         ("menu_shop", "The Irene Shop", "Browse club gear."),
         ("menu_league_standings", "League standings", "View the Irene League standings."),
         ("back_menu", "Main menu", "Return to TT options."),
@@ -978,6 +979,23 @@ def send_club_update_form(to, token, data, body):
                 "flow_message_version": "3", "flow_id": flow_id,
                 "flow_token": token, "flow_cta": "Open editor", "flow_action": "navigate",
                 "flow_action_payload": {"screen": "UPDATE", "data": data},
+            }},
+        },
+    })
+
+
+def send_festival_form(to, token, body):
+    flow_id = os.getenv("FESTIVAL_2027_FLOW_ID", "").strip()
+    if not flow_id:
+        return False
+    return _send({
+        "messaging_product": "whatsapp", "to": to, "type": "interactive",
+        "interactive": {
+            "type": "flow", "body": {"text": body},
+            "action": {"name": "flow", "parameters": {
+                "flow_message_version": "3", "flow_id": flow_id,
+                "flow_token": "festival27." + token, "flow_cta": "Volunteer",
+                "flow_action": "navigate", "flow_action_payload": {"screen": "SIGNUP"},
             }},
         },
     })

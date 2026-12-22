@@ -1,0 +1,125 @@
+"""Festival Run signup. Only confirmed entries belong on the roster."""
+from datetime import date, datetime
+import secrets
+from zoneinfo import ZoneInfo
+
+from psycopg2.extras import Json
+
+from app import whatsapp
+from app.db import get_cursor
+
+TITLE = "*Irene Festival Run · 22 March 2027*"
+SLOTS = ("Before the race", "During the race", "After the race")
+ROLES = ("Registration", "Parking", "Route marshal", "Water point",
+         "Start and finish", "Setup and cleanup", "Standby")
+STALE = "This request has expired or changed. Send VOLUNTEER to start again."
+
+
+def matches(text, button):
+    if button:
+        return (button.get("id") or "").startswith("festival27:")
+    return text in {"VOLUNTEER", "MY VOLUNTEER"} or (text or "").startswith("VOLUNTEER ")
+
+
+def selection(values, options):
+    if not isinstance(values, list) or not values:
+        raise ValueError
+    valid = [str(i) for i in range(1, len(options) + 1)]
+    if any(v not in valid for v in values):
+        raise ValueError
+    return [options[int(i)-1] for i in valid if i in values]
+
+
+def summary(entry):
+    return "Available: " + ", ".join(entry["slots"]) + "\nPreferred duties: " + ", ".join(entry["roles"])
+
+
+def instructions():
+    def choices(options):
+        return "\n".join(f"{i}. {label}" for i, label in enumerate(options, 1))
+    return (f"Availability\n{choices(SLOTS)}\n\nDuties\n{choices(ROLES)}\n\n"
+            "Send VOLUNTEER 1,2 3,4 for before and during the race, route marshal and water point. "
+            "Replace the numbers with your choices. Separate the two groups with a space.")
+
+
+def process(cur, mid, text, button):
+    key = (button or {}).get("id", "")
+    cur.execute("SELECT id FROM members WHERE id=%s AND popia_acknowledged FOR UPDATE", (mid,))
+    if not cur.fetchone():
+        return "Complete registration first.", []
+    cur.execute("""SELECT confirmed, draft, token, expires > now() AS active
+                   FROM festival_volunteers_2027 WHERE member_id=%s""", (mid,))
+    row = cur.fetchone() or {}
+    saved = row.get("confirmed")
+    token = row.get("token")
+    status = "Current signup\n" + summary(saved) if saved else "No confirmed signup."
+    if saved:
+        status += "\nSend VOLUNTEER WITHDRAW to withdraw."
+    if text == "MY VOLUNTEER":
+        return status + "\nSend VOLUNTEER to enter new preferences.", []
+    if key.startswith(("festival27:yes:", "festival27:no:")) or text.startswith(("VOLUNTEER YES ", "VOLUNTEER NO ")):
+        if not token or not row["active"] or not row["draft"] or (key or text).split(":")[-1].split()[-1].lower() != token:
+            return STALE, []
+        if key.startswith("festival27:no:") or text.startswith("VOLUNTEER NO "):
+            cur.execute("UPDATE festival_volunteers_2027 SET draft=NULL, token=NULL WHERE member_id=%s", (mid,))
+            return "Cancelled. " + status, []
+        if row["draft"].get("withdraw"):
+            cur.execute("DELETE FROM festival_volunteers_2027 WHERE member_id=%s", (mid,))
+            return "Your Festival Run signup has been withdrawn.", []
+        cur.execute("""UPDATE festival_volunteers_2027 SET confirmed=draft, confirmed_at=now(),
+                       draft=NULL, token=NULL WHERE member_id=%s""", (mid,))
+        return ("Signup confirmed.\n" + summary(row["draft"]) +
+                "\nDuty assignments are pending. Send MY VOLUNTEER to review."), []
+    new = secrets.token_hex(6)
+    draft = None
+    if text == "VOLUNTEER WITHDRAW":
+        if not saved:
+            return status, []
+        draft = {"withdraw": True}
+        body = "Withdraw this signup?\n" + summary(saved)
+    elif key == "festival27:open" or text == "VOLUNTEER":
+        body = status + "\n\n" + instructions()
+    else:
+        try:
+            if key == "festival27:form":
+                data = button["data"]
+                if not token or not row["active"] or row["draft"] or data.get("flow_token") != "festival27." + token:
+                    return STALE, []
+                slots, roles = data.get("slots"), data.get("roles")
+            else:
+                _, a, b = text.split()
+                slots, roles = a.split(","), b.split(",")
+            draft = dict(slots=selection(slots, SLOTS), roles=selection(roles, ROLES))
+        except ValueError:
+            return "Choose at least one valid number per group.\n" + instructions(), []
+        body = (summary(draft) + "\nConfirm to save these preferences and replace any previous signup. "
+                "Race organisers may use your profile name and WhatsApp number to coordinate duties. "
+                "This does not assign a duty.")
+    cur.execute("""INSERT INTO festival_volunteers_2027(member_id, draft, token, expires)
+                   VALUES (%s,%s,%s,now()+interval '30 minutes')
+                   ON CONFLICT(member_id) DO UPDATE SET draft=excluded.draft,
+                   token=excluded.token, expires=excluded.expires""", (mid, Json(draft) if draft else None, new))
+    if draft is None:
+        return body + "\nForm expires in 30 minutes.", new
+    return (body + f"\nWithin 30 minutes send VOLUNTEER YES {new} or VOLUNTEER NO {new}.",
+            [(f"festival27:yes:{new}", "Withdraw" if draft.get("withdraw") else "Confirm"),
+             (f"festival27:no:{new}", "Cancel")])
+
+
+def handle(actions, sender, text, button):
+    member = actions.get_member(sender)
+    controls = []
+    if not member or not member.get("popia_acknowledged") or not member.get("first_name"):
+        body = "Send REGISTER CHAT and complete your profile, then send VOLUNTEER."
+    elif datetime.now(ZoneInfo("Africa/Johannesburg")).date() > date(2027, 3, 22):
+        body = "Volunteer registration has closed."
+    else:
+        with get_cursor() as cur:
+            body, controls = process(cur, member["id"], text or "", button)
+        body = member["first_name"] + " " + (member.get("last_name") or "") + "\n" + body
+    body = TITLE + "\n" + body
+    sent = (whatsapp.send_festival_form(sender, controls, body) if isinstance(controls, str)
+            else controls and whatsapp.send_reply_buttons(sender, body, controls))
+    if not sent:
+        actions.send_text(sender, body)
+    return {"status": "festival_volunteer"}

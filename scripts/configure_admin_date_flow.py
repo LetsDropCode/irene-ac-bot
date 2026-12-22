@@ -22,10 +22,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--waba-id", required=True)
     parser.add_argument("--publish", action="store_true")
-    parser.add_argument("--flow", choices=["calendar", "register", "edit"], default="calendar")
+    parser.add_argument("--flow", choices=["calendar", "register", "edit", "festival"], default="calendar")
     args = parser.parse_args()
     name, asset, setting = FLOW_NAME, ASSET, "WHATSAPP_ADMIN_DATE_FLOW_ID"
-    if args.flow != "calendar":
+    if args.flow == "festival":
+        name = "irene_festival_volunteers_2027_v1"
+        asset = ASSET.with_name("festival_2027.json")
+        setting = "FESTIVAL_2027_FLOW_ID"
+    elif args.flow != "calendar":
         name = f"irene_member_{args.flow}_v1"
         asset = ASSET.with_name(f"member_{args.flow}.json")
         setting = "WHATSAPP_REGISTRATION_FLOW_ID" if args.flow == "register" else "WHATSAPP_PROFILE_FLOW_ID"
