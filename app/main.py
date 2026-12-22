@@ -103,6 +103,11 @@ def run_jobs(x_job_token: str | None = Header(default=None)):
         schedule_weekly()
     except Exception:
         logging.getLogger(__name__).exception("Festive weekly scheduling failed; retrying on the next runner tick")
+    try:
+        from app.flows.festival_messages import schedule as schedule_reminders
+        schedule_reminders()
+    except Exception:
+        logging.getLogger(__name__).exception("Festival reminder scheduling failed")
     processed = run_due_jobs(JOB_RUNNER_BATCH_SIZE)
     try:
         maintain_messages()

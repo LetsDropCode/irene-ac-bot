@@ -8,7 +8,7 @@ from app.flows.festival_volunteers import process
 from app.migrations.versions import v20261222_festival_volunteers, v20261222_festival_duties
 from app.flows.festival_admin import screen, practice_screen
 from app.flows import festival_preview
-from app.migrations.versions import v20261222_festival_history, v20261222_festival_responses
+from app.migrations.versions import v20261222_festival_messages, v20261222_festival_history, v20261222_festival_responses
 from app.migrations.versions import v20261222_festival_practice, v20261222_festival_plan, v20261222_festival_dashboard
 from unittest.mock import patch
 from app.flows.festival_window import manage
@@ -31,6 +31,7 @@ class FestivalSignup(unittest.TestCase):
         v20261222_festival_plan.upgrade(cur)
         v20261222_festival_history.upgrade(cur)
         v20261222_festival_responses.upgrade(cur)
+        v20261222_festival_messages.upgrade(cur)
         cur.execute("""CREATE TABLE job_queue(id serial PRIMARY KEY,job_type text,payload jsonb,
                      run_after timestamp,max_attempts integer,dedupe_key text unique)""")
 
@@ -262,7 +263,20 @@ class FestivalSignup(unittest.TestCase):
                 alex=next(p for p in fetch()["people"] if p["id"]==1)
                 post(fetch(),"assign",member=1,version=alex["revision"],slot=2,target="@4")
                 o=fetch()["offers"][0]
+                update = dict(target="shift:@4", recipients=[1],
+                              fields=["Meet at North", "8dc9c048-09cb-4a16-9ec6-424598aa50f1"])
+                post(fetch(), "broadcast", **update)
+                self.assertEqual(fetch()["alerts"][0]["status"], "Simulated")
+                post(fetch(), "broadcast", 409, **update)
+                post(fetch(), "reminders", fields=["Pending"])
+                self.assertEqual(fetch(False)["reminders"], [])
+                post(fetch(False), "simulate", 409, target="2027-03-22T04:00")
+                for _ in range(2):
+                    post(fetch(), "simulate", target="2027-03-22T04:00")
+                self.assertEqual(sum(a["kind"]=="Reminder" and a["offer"]==o["id"]
+                                     for a in fetch()["alerts"]), 1)
                 post(fetch(),"decline",member=1,target=str(o["id"]))
+                post(fetch(), "broadcast", 409, **update)
                 declined=fetch()
                 self.assertEqual(declined["alerts"][0]["kind"],"Declined")
                 self.assertEqual(declined["alerts"][0]["recipient"],"27821234567")
@@ -321,8 +335,24 @@ class FestivalSignup(unittest.TestCase):
                     outbound.assert_called_once()
                     self.assertEqual(outbound.call_args.kwargs["json"]["to"],editor)
                     self.assertEqual(fetch(False)["alerts"][0]["status"],"Meta accepted")
+                    post(fetch(False), "broadcast", target="person:2", recipients=[2],
+                         fields=["Check in at North", "a996479b-ccdd-4111-ad8c-57687746af98"])
+                    update_id = fetch(False)["alerts"][0]["id"]
+                    worker.deliver(update_id)
+                    worker.deliver(update_id)
+                    self.assertEqual(outbound.call_count, 2)
+                    payload = outbound.call_args.kwargs["json"]
+                    self.assertEqual(payload["to"], editor)
+                    self.assertEqual(payload["template"]["components"][0]["parameters"][0]["text"],
+                                     "Check in at North")
+                    outbound.reset_mock()
+                    post(fetch(False), "broadcast", target="Pending", recipients=[2],
+                         fields=["Check your duty", "86abb424-6a52-4be9-949a-c2dbc43de203"])
+                    pending = fetch(False)["alerts"][0]
                     with patch.object(replies,"get_cursor",return_value=nullcontext(cur)):
                         replies.handle(actions,editor,"DUTY ACCEPT "+str(offer["id"]),None)
+                    worker.deliver(pending["id"])
+                    outbound.assert_not_called()
                     self.assertIn("Accepted",send("MY DUTY",mid=2)[0])
                     post(fetch(False),"decline",409,member=2,target=str(offer["id"]))
                     own=fetch(False)
@@ -331,10 +361,10 @@ class FestivalSignup(unittest.TestCase):
                     alert=own["alerts"][0]
                     post(own,"memberAlerts",member=2,target="off")
                     worker.deliver(alert["id"])
-                    outbound.assert_called_once()
+                    outbound.assert_not_called()
                     self.assertEqual(fetch(False)["alerts"][0]["status"],"Suppressed")
                     worker.deliver(declined["alerts"][0]["id"])
-                    outbound.assert_called_once()
+                    outbound.assert_not_called()
                 post(own,"withdraw",member=2,version=next(p["revision"] for p in own["people"] if p["id"]==2))
                 self.assertIn("No confirmed",send("MY VOLUNTEER",mid=2)[0])
                 livealert=fetch(False)["alerts"][0]

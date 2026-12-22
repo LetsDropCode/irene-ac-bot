@@ -224,3 +224,11 @@ The WhatsApp practice duty card also supports simulated responses. Practice
 contacts, subscriptions and pauses are independent. No practice alert goes
 to the live job queue or Meta. Include contacts, offers and alerts in post-event
 data cleanup.
+
+### Phase 4 · Messages
+
+Open **Messages → Compose update** for duty-related WhatsApp messages. Choose all confirmed volunteers, unassigned volunteers, pending or accepted assignments, a role, a shift or an individual. Check the names and template preview before confirming. A volunteer with multiple matching assignments appears once. The Hub rejects changed recipient lists. The worker checks eligibility again before sending. Volunteers can reply VOLUNTEER ALERTS OFF.
+
+**Edit reminders** starts with all rules off. Enable a follow-up after 24 hours pending, or reminders for accepted duties 24 hours and two hours before reporting on 22 March 2027 SAST. Only enabled shifts with reporting times qualify. The job runner checks for due reminders on each tick. Enabling a rule can immediately queue overdue reminders within its window. Each rule runs once per assignment. Pausing volunteer notifications in Settings also pauses these sends.
+
+In practice, assign a test volunteer to a shift reporting at 06:00. Enable the rules and use **Simulate reminders** on 21 March at noon for a pending assignment older than 24 hours. Accept it, simulate again at noon, then at 04:00 on 22 March. Check **Alerts** for simulated results. Repeating a time skips previously simulated reminders. No practice action queues WhatsApp messages or changes official settings. In official mode, Meta accepted means WhatsApp took the request, without confirming delivery.

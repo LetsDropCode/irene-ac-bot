@@ -191,7 +191,7 @@ def enrich(cur,d,sender):
     cur.execute("""SELECT id,volunteer,slot,duty,label,status,changed FROM festival_offers_2027
                    WHERE practice=%s ORDER BY id DESC""",(practice,))
     d["offers"]=[dict(o,changed=o["changed"].astimezone(window.TZ).isoformat()) for o in cur.fetchall()]
-    cur.execute("""SELECT id,offer,kind,message,status,volunteer,created,recipient,seen FROM festival_alerts_2027
+    cur.execute("""SELECT id,offer,kind,message,status,volunteer,created,recipient,seen,audience FROM festival_alerts_2027
                    WHERE practice=%s ORDER BY id DESC""",(practice,))
     d["alerts"]=[dict(a,created=a["created"].astimezone(window.TZ).isoformat()) for a in cur.fetchall()]
     opted=set()
@@ -222,7 +222,7 @@ def web_action(cur,sender,c,shifts):
         return "Alert acknowledged."
     if c.action=="retry":
         cur.execute("""SELECT * FROM festival_alerts_2027 WHERE id=%s AND practice=%s AND
-                      status IN ('Rejected','Template unavailable','Not opted in','Paused','Hub only') FOR UPDATE""",
+                      dispatch IS NULL AND status IN ('Rejected','Template unavailable','Not opted in','Paused','Hub only') FOR UPDATE""",
                     (c.member,practice))
         alert=cur.fetchone()
         if not alert:

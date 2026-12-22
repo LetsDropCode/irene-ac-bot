@@ -7,6 +7,9 @@ from app.flows import festival_admin as admin, festival_plan as plan, festival_w
 from app.flows import festival_volunteers as volunteers, festival_responses as replies
 
 
+from app.flows import festival_messages as messages
+
+
 class Change(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_max_length=250)
     action: str
@@ -18,6 +21,7 @@ class Change(BaseModel):
     slot: int = Field(default=1,ge=1,le=3)
     target: str = ""
     fields: list[str] = Field(default_factory=list,max_length=16)
+    recipients: list[int] = Field(default_factory=list)
     roles: list[str] = Field(default_factory=list,max_length=7)
     slots: list[str] = Field(default_factory=list,max_length=3)
 
@@ -34,6 +38,7 @@ def enrich(cur, d, sender):
         return t.astimezone(window.TZ).strftime("%Y-%m-%dT%H:%M") if t else ""
     d.update(window=w["revision"],start=stamp(w["opens"]),end=stamp(w["closes"]),
              slots=volunteers.SLOTS,roles=volunteers.ROLES)
+    d["reminders"] = messages.options(cur, practice)["reminders"]
     replies.enrich(cur,d,sender)
     if practice:
         d["registration"]="Closed" if not w["opens"] or w["instant"]>=w["closes"] else (
@@ -73,6 +78,10 @@ def change(cur, sender, c):
     config = plan.load(cur,practice,True)
     if config["revision"] != c.revision:
         raise ValueError("Duty setup changed. Refresh and review.")
+    if c.action in {"broadcast", "simulate", "reminders"}:
+        result = messages.change(cur, c, config["shifts"])
+        audit(cur, sender, result, practice)
+        return result
     if c.action in {"contact","notifications","subscribe","accept","decline","seen","memberAlerts","retry"}:
         message=replies.web_action(cur,sender,c,config["shifts"])
         if c.action in {"contact","notifications","subscribe","memberAlerts","retry"}:

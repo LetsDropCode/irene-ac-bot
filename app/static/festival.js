@@ -40,7 +40,7 @@ el('logout').onclick=async()=>{
 };
 let tab='Home',filters={},busy=false,limit=60;
 const panel=el('panel'),detail=el('detail'),tools=el('tools'),content=el('content');
-const pages=['Home','Overview','Volunteers','Duties','Vacancies','Reports','History','Alerts','Settings'];
+const pages=['Home','Overview','Volunteers','Duties','Vacancies','Reports','History','Messages','Alerts','Settings'];
 function button(text,fn,cls=''){
   const b=node('button',text,cls);b.type='button';b.onclick=fn;return b;
 }
@@ -212,6 +212,7 @@ function draw(reset=false){
   if(tab==='History')historyView(reset);
   if(tab==='Reports')reports(reset);
   if(tab==='Settings'){settingsView();setup();}
+  if(tab==='Messages')messagesView();
   if(tab==='Alerts')alertsView(reset);
 }
 let editing;
@@ -509,7 +510,7 @@ function alertsView(reset){
   if(reset){
     control('response','All responses',['Pending','Accepted','Declined','Withdrawn','Changed','Availability removed'].map(k=>[k,k]));
     control('unread','All alerts',[['Unacknowledged','yes']]);
-    control('kind','All alert types',['Assignment','Removed','Declined','Withdrawn','Availability removed'].map(k=>[k,k]));
+    control('kind','All alert types',['Duty update','Reminder','Assignment','Removed','Declined','Withdrawn','Availability removed'].map(k=>[k,k]));
   }
   const data=state.alerts.filter(a=>(!filters.unread||!a.seen)&&(!filters.kind||filters.kind===a.kind));
   const inbox=box('Notification log · '+data.length);
@@ -520,7 +521,7 @@ function alertsView(reset){
     const buttons=node('div','','row');
     if(!a.seen)buttons.append(button('Acknowledge',()=>{openPanel('Review');review({action:'seen',member:a.id},'Mark this alert as reviewed for the committee?');}));
     else buttons.append(node('small','Reviewed'));
-    if(['Rejected','Template unavailable','Not opted in','Paused','Hub only'].includes(a.status))buttons.append(button('Retry',()=>{
+    if(!a.audience&&['Rejected','Template unavailable','Not opted in','Paused','Hub only'].includes(a.status))buttons.append(button('Retry',()=>{
       openPanel('Retry alert');review({action:'retry',member:a.id},a.message+'\nRecheck eligibility and queue this update if still applicable.');
     }));
     r.append(buttons);inbox.append(r);
@@ -535,4 +536,69 @@ function alertsView(reset){
       p?button(p.name+' #'+p.id,()=>person(p)):node('span','Former volunteer #'+o.volunteer)));
   }
   more(replies,list.length);
+}
+
+const reminderLabels = {
+  'Pending':'Awaiting a response · 24 hours after assignment',
+  'Day before':'Accepted · 24 hours before reporting',
+  'Two hours':'Accepted · 2 hours before reporting'
+};
+function messagesView(){
+  const updates=box('WhatsApp duty updates');
+  updates.append(node('p',practice?'Practice only. All sends are simulated.':'Only confirmed volunteers who opted into duty alerts can receive updates.'),
+    button('Compose update',composeUpdate,'primary'),button('Notification log',()=>navigate('Alerts')));
+  if(!state.notifications.notify_volunteers)updates.append(node('p','Volunteer notifications are paused in Settings.'));
+  const reminders=box('Automatic reminders');
+  reminders.append(node('p','For configured shifts on 22 March 2027. Each reminder runs once per assignment, before reporting time. All times are SAST.'));
+  for(const [key,label] of Object.entries(reminderLabels)){
+    reminders.append(line(field(label,state.reminders.includes(key)?'On':'Off')));
+  }
+  reminders.append(button('Edit reminders',()=>{
+    openPanel('Automatic reminders');
+    const keys=Object.keys(reminderLabels);
+    form(keys.map(k=>[reminderLabels[k],select(['Off','On'],['off','on'],editing.reminders.includes(k)?'on':'off')]),values=>{
+      const fields=keys.filter((k,i)=>values[i]==='on');
+      review({action:'reminders',fields},fields.length?
+        (practice?'Simulate these rules in practice':'Enable automatic WhatsApp sends, including currently due reminders')+'\n'+fields.map(k=>reminderLabels[k]).join('\n'):'Turn off all automatic reminders.');
+    });
+  }));
+  if(practice)reminders.append(button('Simulate reminders',()=>{
+    openPanel('Test the reminder clock');
+    detail.append(node('p','Run enabled rules at a chosen time. Repeat runs skip reminders already simulated for the same assignment. Check Alerts for results.'));
+    form([['Test date and time · SAST',input('datetime-local','2027-03-21T12:00')]],
+      ([target])=>review({action:'simulate',target},'Simulate reminders at '+target.replace('T',' ')+' SAST'));
+  }));
+  const recent=box('Recent messages');
+  for(const a of state.alerts.filter(a=>a.audience).slice(0,20)){
+    recent.append(line(field(a.kind+' · #'+a.volunteer,a.audience+' · '+a.created.slice(0,16).replace('T',' ')+' SAST'),node('span',a.message),node('b',a.status)));
+  }
+}
+function composeUpdate(){
+  openPanel('WhatsApp duty update');
+  const groups=[['All confirmed volunteers','All'],['No assignment','Unassigned'],['Awaiting response','Pending'],['Accepted','Accepted'],
+    ...editing.shifts.map(s=>[s.name+' · '+s.start+' '+s.id,'shift:'+s.id]),
+    ...editing.roles.map(r=>['Role · '+r,'role:'+r]),
+    ...editing.people.map(p=>[p.name+' #'+p.id,'person:'+p.id])];
+  const choices=select(groups.map(g=>g[0]),groups.map(g=>g[1]));
+  const body=input('text','',250);
+  detail.append(node('p','Duty information only. Choose a group or individual and review everyone included before confirming.'));
+  form([['Audience',choices],['Update · 250 characters',body]],([target,message])=>{
+    const ids=new Set();
+    for(const o of editing.offers){
+      if(!['Pending','Accepted'].includes(o.status))continue;
+      const shift=editing.shifts.find(s=>s.id===o.duty);
+      if([o.status,'shift:'+o.duty,'role:'+(shift?.role||o.duty)].includes(target))ids.add(o.volunteer);
+    }
+    const matches=editing.people.filter(p=>target==='All'||target==='person:'+p.id||ids.has(p.id)||
+      (target==='Unassigned'&&!Object.keys(p.duties).length));
+    const eligible=matches.filter(p=>p.opted);
+    if(!message||!eligible.length||!editing.notifications.notify_volunteers){
+      el('problem').textContent='Enter an update, select an audience with opted-in volunteers and check notifications are enabled.';return;
+    }
+    review({action:'broadcast',target,fields:[message,crypto.randomUUID()],recipients:eligible.map(p=>p.id)},
+      (practice?'Simulate for ':'Queue WhatsApp for ')+eligible.length+' · '+choices.selectedOptions[0].text+
+      '\n'+(matches.length-eligible.length)+' excluded without consent\n\nIrene Festival Run · 22 March 2027. Your volunteer duty update: '+
+      message.replace(/\s+/g,' ') + '. Reply MY DUTY to review your current duties and accept or decline. Reply VOLUNTEER ALERTS OFF to stop duty updates.\n\n'+
+      eligible.map(p=>p.name+' #'+p.id).join(', '));
+  });
 }

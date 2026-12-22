@@ -21,6 +21,9 @@ def eligible(cur, row):
         member=cur.fetchone()
         if not member:
             return None
+        if row.get("dispatch"):
+            from app.flows.festival_messages import still_valid
+            return member["phone"] if still_valid(cur, row) else None
         cur.execute("""SELECT status FROM festival_offers_2027 WHERE id=%s AND NOT practice AND volunteer=%s""",
                     (row["offer"],row["volunteer"]))
         offer=cur.fetchone()
