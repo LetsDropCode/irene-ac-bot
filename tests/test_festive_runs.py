@@ -159,6 +159,26 @@ class FestiveUnitTests(unittest.TestCase):
         with self.assertRaises(service.FestiveError):
             service.validate_details({"latitude": "nan", "longitude": 28})
 
+    def test_meeting_instructions_match_whatsapp_limit(self):
+        for n in (0, 300, 301, 427, 574, 600):
+            text = "x" * n
+            self.assertEqual(
+                service.validate_details({"location_description": text})[
+                    "location_description"
+                ],
+                text,
+            )
+        self.assertEqual(
+            service.validate_details({"location_description": "Gate\r\nParking"})[
+                "location_description"
+            ],
+            "Gate\nParking",
+        )
+        with self.assertRaisesRegex(
+            service.FestiveError, "Meeting instructions.*601.*600"
+        ):
+            service.validate_details({"location_description": "x" * 601})
+
     def test_invalid_times(self):
         for value in ("25:00", "6:00", "12:60", "6pm", 600):
             with self.subTest(value=value), self.assertRaises(service.FestiveError):
