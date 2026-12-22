@@ -28,7 +28,7 @@ def capabilities(client="auto"):
     native = client != "text" and flag("FESTIVE_INTERACTIVE_ENABLED", "true")
     ids = {
         kind: os.getenv(f"FESTIVE_{kind}_FLOW_ID", "").strip()
-        for kind in ("HOST", "JOIN", "MANAGE")
+        for kind in ("HOST", "JOIN", "MANAGE", "EDIT")
     }
     ready = bool(
         os.getenv("FESTIVE_FLOW_PRIVATE_KEY_PATH")

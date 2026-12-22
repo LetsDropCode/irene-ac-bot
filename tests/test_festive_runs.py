@@ -197,9 +197,9 @@ class FestiveUnitTests(unittest.TestCase):
             with self.assertRaises(service.FestiveError):
                 service.validate_details({"distances": value})
 
-    def test_three_flow_assets_versions_routing_and_field_contracts(self):
+    def test_flow_assets_versions_routing_and_field_contracts(self):
         root = Path(__file__).resolve().parents[1]
-        for kind in ("HOST", "JOIN", "MANAGE"):
+        for kind in ("HOST", "JOIN", "MANAGE", "EDIT"):
             asset = json.loads(
                 (root / f"app/flows/assets/festive_{kind.lower()}.json").read_text()
             )
@@ -209,6 +209,12 @@ class FestiveUnitTests(unittest.TestCase):
             )
             ids = {s["id"] for s in asset["screens"]}
             self.assertEqual(ids, set(asset["routing_model"]))
+            if kind == "EDIT":
+                targets = {
+                    v for edges in asset["routing_model"].values() for v in edges
+                }
+                self.assertEqual(ids - targets, {"DETAILS"})
+                self.assertEqual(asset["screens"][0]["id"], "DETAILS")
             for screen in asset["screens"]:
                 self.assertIn("revision", screen["data"])
                 self.assertLessEqual(len(screen["layout"]["children"]), 50)
