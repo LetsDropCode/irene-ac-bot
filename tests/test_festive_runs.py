@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 from app import festive_endpoint as endpoint
 from app import webhook
-from app.flows.festive_flow import handle
+from app.flows.festive_flow import handle, send_run_link
 from app.main import app
 from app.services import festive_config as config
 from app.services import festive_service as service
@@ -143,6 +143,27 @@ class FestiveUnitTests(unittest.TestCase):
         for choices in ([(str(i), str(i)) for i in range(4)], [("id", "x" * 21)]):
             with self.assertRaises(ValueError):
                 transport.buttons_payload("test", "Confirm", choices)
+
+    @patch.dict(os.environ, FESTIVE_INTERACTIVE_ENABLED="true")
+    @patch.object(transport, "send")
+    def test_directions_keep_native_pin_and_text_mode(self, send):
+        data = dict(meeting_point="Park", location_description="Gate", latitude=-25.9, longitude=28.2)
+        send_run_link("test", {}, "2026-12-30", data, route=False)
+        self.assertEqual(send.call_args.args[0]["type"], "location")
+        send_run_link("test", {"client": "text"}, "2026-12-30", data, route=False)
+        self.assertIn("query=-25.9,28.2", send.call_args.args[0]["text"]["body"])
+        with patch.dict(os.environ, FESTIVE_INTERACTIVE_ENABLED="false"):
+            url = "https://share.google/example"
+            send_run_link("test", {}, "2026-12-30", {"maps_url": url}, route=False)
+            self.assertEqual(send.call_args.args[0]["text"]["body"], url)
+
+    @patch.object(transport, "send")
+    def test_missing_or_invalid_route_never_shows_map_as_route(self, send):
+        for url in ("", "http://example.org", "https://localhost", "https://user@example.org/"):
+            with self.assertRaises(service.FestiveError):
+                send_run_link("test", {}, "2026-12-30",
+                              {"route_url": url, "maps_url": "https://maps.google.com/"}, route=True)
+        send.assert_not_called()
 
     def test_location_payload(self):
         d = service.validate_details(

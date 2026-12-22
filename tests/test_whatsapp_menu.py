@@ -187,6 +187,28 @@ class WhatsAppMenuTests(unittest.TestCase):
         self.assertLessEqual(len(rows), 10)
         self.assertNotIn("admin_tt_code", row_ids)
 
+    def test_admin_lists_fit_cloud_api_and_route_every_row(self):
+        from app.flows.help_flow import resolve_interactive_action
+        for render in (whatsapp.send_admin_menu_list, whatsapp.send_admin_leaderboard_menu_list):
+            with self.subTest(view=render.__name__), patch.object(whatsapp, "_send") as send:
+                render("270001")
+                action = send.call_args.args[0]["interactive"]["action"]
+                self.assertLessEqual(len(action["button"]), 20)
+                rows = [r for section in action["sections"] for r in section["rows"]]
+                self.assertLessEqual(len(rows), 10)
+                self.assertEqual(len(set(r["id"] for r in rows)), len(rows))
+                for row in rows:
+                    if row["id"] == "admin_recent_changes":
+                        from unittest.mock import Mock
+                        from app.flows import admin_workflow_flow as workflow
+                        with patch.object(workflow, "show_changes") as show:
+                            workflow.handle_admin_workflow(Mock(), "270001", None, row, None, {})
+                            show.assert_called_once_with("270001", None)
+                    else:
+                        self.assertTrue(resolve_interactive_action(row["id"]), row["id"])
+                    self.assertLessEqual(len(row["title"]), 24)
+                    self.assertLessEqual(len(row.get("description", "")), 72)
+
     def test_admin_tools_menu_includes_operational_actions(self):
         with patch.object(whatsapp, "_send", return_value=True) as send:
             result = whatsapp.send_admin_menu_list("27722135094")

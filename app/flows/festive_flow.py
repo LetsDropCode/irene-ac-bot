@@ -1,5 +1,7 @@
 """Festive command adapter. Returns None before any DB access when disabled."""
 
+from urllib.parse import urlsplit
+
 from psycopg2.extras import Json
 
 from app.db import get_cursor
@@ -57,6 +59,34 @@ def say(sender, body):
             split = min(3900, len(body))
         transport.send(transport.text_payload(sender, body[:split]))
         body = body[split:].lstrip("\n")
+
+
+def send_run_link(sender, state, day, details, *, route):
+    """Use only published fields. Keep native pins and explicit text mode."""
+    from app.whatsapp import club_link_payload
+
+    caps = capabilities(state.get("client", "auto"))
+    pin = "latitude" in details and "longitude" in details
+    if not route and pin and caps["location"]:
+        transport.send(transport.location_payload(sender, details))
+        return
+    url = domain.validate_url(details.get("route_url" if route else "maps_url"))
+    if not url and pin and not route:
+        url = ("https://www.google.com/maps/search/?api=1&query="
+               f"{details['latitude']},{details['longitude']}")
+    if not url:
+        missing = "The route is" if route else "Directions are"
+        raise domain.FestiveError(f"{missing} not available for this run.")
+    if not caps["native"]:
+        say(sender, url)
+        return
+    # Show members the actual host before they follow a host-supplied link.
+    heading, label = ("🗺️ Run route", "View route") if route else ("📍 Meeting point", "Open map")
+    transport.send(club_link_payload(
+        sender, url, label=label,
+        body=f"*{heading} · {day}*\n{urlsplit(url).hostname}",
+        footer="Send RUNS to return to the calendar.",
+    ))
 
 
 def menu(sender, actor, state, body, options, page=0):
@@ -637,25 +667,7 @@ def handle(actions, sender, raw_text, button):
                         None,
                     )
                 d = (row or {}).get("published") or {}
-                if ":route:" in key and d.get("route_url"):
-                    say(sender, d["route_url"])
-                elif (
-                    ":directions:" in key
-                    and "latitude" in d
-                    and capabilities(state.get("client", "auto"))["location"]
-                ):
-                    transport.send(transport.location_payload(sender, d))
-                elif d.get("maps_url"):
-                    say(sender, d["maps_url"])
-                elif "latitude" in d:
-                    say(
-                        sender,
-                        f"https://www.google.com/maps/search/?api=1&query={d['latitude']},{d['longitude']}",
-                    )
-                else:
-                    raise domain.FestiveError(
-                        "Directions are not available for this run."
-                    )
+                send_run_link(sender, state, day, d, route=key.startswith("festive:route:"))
             elif key.startswith("festive:start:"):
                 _, _, kind, day = key.split(":", 3)
                 if kind == "HOST":

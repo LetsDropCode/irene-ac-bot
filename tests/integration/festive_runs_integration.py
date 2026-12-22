@@ -492,6 +492,28 @@ class FestiveIntegrationTests(unittest.TestCase):
         self.assertEqual(r["screen"], "DONE")
         self.assertEqual(len(self.sql("SELECT * FROM festive_run_hosts")), 1)
 
+    def test_published_web_buttons_and_text_fallback(self):
+        route = "https://connect.garmin.com/modern/course/123?x=1&y=2"
+        self.call(s.book, self.lead, DAY, "LEAD", True)
+        self.call(s.save_details, self.lead, DAY, dict(DETAILS, route_url=route), True)
+        self.call(s.admin_action, self.admin, DAY, "APPROVE")
+        runner = self.members[0]
+        actions = SimpleNamespace(get_member=lambda _: runner)
+        with patch.object(t, "send") as send:
+            for key, label, url in [("route", "View route", route),
+                                    ("directions", "Open map", DETAILS["maps_url"])]:
+                chat.handle(actions, runner["phone"], None, {"id": f"festive:{key}:{DAY}"})
+                payload = send.call_args.args[0]
+                self.assertEqual(payload["to"], runner["phone"])
+                card = payload["interactive"]
+                self.assertEqual(card["type"], "cta_url")
+                self.assertIn(urlparse(url).hostname, card["body"]["text"])
+                self.assertEqual(card["action"], {"name": "cta_url", "parameters": {
+                    "display_text": label, "url": url}})
+            chat.handle(actions, runner["phone"], "FESTIVE TEXT", None)
+            chat.handle(actions, runner["phone"], None, {"id": f"festive:route:{DAY}"})
+            self.assertEqual(send.call_args.args[0]["text"]["body"], route)
+
     def test_T12_T30_calendar_pagination_and_numbered_fallback(self):
         messages = []
         actions = SimpleNamespace(

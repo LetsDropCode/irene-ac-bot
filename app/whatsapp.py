@@ -911,18 +911,22 @@ def _member_list(to, title, body, rows):
 
 
 def send_club_link(to: str, url: str, *, label: str, body: str) -> bool:
-    return _send({
+    return _send(club_link_payload(to, url, label=label, body=body))
+
+
+def club_link_payload(to: str, url: str, *, label: str, body: str, footer="Send MENU to return to the main menu.") -> dict:
+    return {
         "messaging_product": "whatsapp", "to": to, "type": "interactive",
         "interactive": {
             "type": "cta_url",
             "body": {"text": body},
-            "footer": {"text": "Send MENU to return to the main menu."},
+            "footer": {"text": footer},
             "action": {
                 "name": "cta_url",
                 "parameters": {"display_text": label, "url": url},
             },
         },
-    })
+    }
 
 
 def send_club_hub(to):
