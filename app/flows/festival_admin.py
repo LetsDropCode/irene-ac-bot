@@ -20,6 +20,7 @@ def overview(cur):
     total, waiting = counts["total"], counts["waiting"]
     status = window.read(cur)[1]
     return f"{status}\n{total} confirmed · {total-waiting} assigned · {waiting} unassigned", [
+        ("festival27:test", "Test volunteer form", "Preview before registration opens. No signup saved."),
         ("duty27:window", "Registration dates", "Schedule or close signups"),
         ("duty27:all:0", "All volunteers", "Review preferences and duties"),
         ("duty27:waiting:0", "Unassigned", "No duty assigned yet"),

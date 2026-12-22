@@ -55,3 +55,9 @@ and confirm the preview. Times use SAST, inclusive at opening and exclusive at c
 The latest closing time is 2027-03-23 00:00. VOLUNTEER CLOSE followed by confirmation
 immediately clears the schedule. Closed registration blocks new entries, edits and
 pending signup confirmations. Duty lookup and withdrawal remain available.
+
+Before the scheduled opening, committee numbers can send VOLUNTEER TEST or
+select Test volunteer form from VOLUNTEER ADMIN. Use VOLUNTEER TEST 1,2 3,4
+for the text alternative. All preview steps check committee access and the
+schedule. Confirmation is simulated and does not save a draft or a signup.
+Use VOLUNTEER once registration opens to sign up for real.

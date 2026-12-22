@@ -122,9 +122,13 @@ def process(cur, mid, text, button):
 
 
 def handle(actions, sender, text, button):
+    from app.flows import festival_preview
     member = actions.get_member(sender)
     controls = []
-    if not member or not member.get("popia_acknowledged") or not member.get("first_name"):
+    if festival_preview.matches(text, button):
+        with get_cursor(False) as cur:
+            body, controls = festival_preview.process(cur, sender, text or "", button)
+    elif not member or not member.get("popia_acknowledged") or not member.get("first_name"):
         body = "Send REGISTER CHAT and complete your profile, then send VOLUNTEER."
     else:
         with get_cursor() as cur:
