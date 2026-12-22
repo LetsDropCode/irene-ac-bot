@@ -91,7 +91,7 @@ class IncompleteReminderTests(unittest.TestCase):
         with patch.object(service, "datetime") as mocked_datetime, patch.object(
             service, "get_cursor", return_value=context(cursor)
         ), patch.dict(os.environ, {"WHATSAPP_REMINDER_TEMPLATE_NAME": "tt_result_reminder"}), patch(
-            "app.whatsapp._send_direct", return_value=True
+            "app.services.job_queue_service.send_tt_once", return_value=True
         ) as direct:
             mocked_datetime.now.return_value = now
             self.assertTrue(service.send_incomplete_submission_reminder(payload))

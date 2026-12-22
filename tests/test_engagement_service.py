@@ -102,7 +102,7 @@ class EngagementServiceTests(unittest.TestCase):
         with patch.object(service, "get_cursor", return_value=context(cursor)), patch.object(
             service, "get_attendance_stats", return_value=stats
         ), patch.dict(os.environ, {"WHATSAPP_MILESTONE_TEMPLATE_NAME": "tt_milestone"}), patch(
-            "app.whatsapp._send_direct", return_value=True
+            "app.services.job_queue_service.send_tt_once", return_value=True
         ) as direct:
             self.assertTrue(service.send_attendance_milestone(
                 {"member_id": 42, "event_date": "2026-10-06"}

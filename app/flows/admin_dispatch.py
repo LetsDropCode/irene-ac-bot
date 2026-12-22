@@ -15,6 +15,17 @@ def handle_admin_message(actions: ModuleType, sender: str, text: str | None, raw
             return {"status": "settings_forbidden"}
         return handle_admin_submission(sender, None, raw_text, button, False)
     if admin_sender:
+        command = (text or "").upper().split()
+        if menu_action == "ADMIN_JOBS_UNCERTAIN" or command[:2] == ["JOBS", "UNCERTAIN"]:
+            from app.services.admin_workflow_service import uncertain_deliveries
+            before = None
+            if len(command) > 2:
+                if len(command) != 3 or not command[2].isascii() or not command[2].isdigit() or len(command[2]) > 10:
+                    actions.send_text(sender, "Send JOBS UNCERTAIN to see held notifications.")
+                    return {"status": "jobs_uncertain_invalid"}
+                before = int(command[2])
+            actions.send_text(sender, uncertain_deliveries(sender, before))
+            return {"status": "jobs_uncertain"}
         admin_member = actions.get_member(sender)
         result = club_updates.handle(actions, sender, admin_member, raw_text, button)
         if result is not None:
@@ -28,7 +39,7 @@ def handle_admin_message(actions: ModuleType, sender: str, text: str | None, raw
             if menu_action == "ADMIN_SYSTEM":
                 from app.whatsapp import send_admin_system_list
                 if not send_admin_system_list(sender):
-                    actions.send_text(sender, "SETTINGS · JOBS STATUS · JOBS FAILED · JOBS RETRY · RECOVER TONIGHT · ADMIN")
+                    actions.send_text(sender, "SETTINGS · JOBS STATUS · JOBS UNCERTAIN · JOBS FAILED · JOBS RETRY · RECOVER TONIGHT · ADMIN")
                 return {"status": "admin_system"}
             if menu_action == "ADMIN_FESTIVE":
                 from app.flows.festive_flow import handle

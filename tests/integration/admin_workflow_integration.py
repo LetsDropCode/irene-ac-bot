@@ -134,6 +134,28 @@ class AdminWorkflowIntegrationTests(unittest.TestCase):
             single, _ = service.pending_members(ADMIN, day, member_id=missing["id"])
             self.assertEqual(service.pending_stage(single[0]), "No result entry started")
 
+    def test_uncertain_reminder_blocks_manual_prompt_and_recovery(self):
+        from app.services import job_queue_service as queue
+        _, member = self.users()
+        day = date(2026, 11, 10)
+        self.checkin(member["id"], day)
+        sub = self._insert_submission(member["id"], event_date=day, status="PENDING", confirmed=False)
+        payload = {"member_id": member["id"], "event_date": day.isoformat(), "submission_id": sub["id"]}
+        job_id = queue.enqueue_job(queue.JOB_INCOMPLETE_REMINDER, payload)
+        with fixtures.cursor() as cur:
+            cur.execute("""INSERT INTO inbound_whatsapp_messages (message_id, sender, status, received_at)
+                           VALUES ('held', %s, 'PROCESSED', '2026-11-10 15:55')""", (member["phone"],))
+            cur.execute("UPDATE job_queue SET status='UNCERTAIN' WHERE id=%s", (job_id,))
+        with patch.object(service.config, "ADMIN_NUMBERS", {ADMIN}), patch.object(
+            service, "datetime"
+        ) as clock, patch("app.whatsapp._send_direct") as send:
+            clock.now.return_value = datetime(2026, 11, 10, 18, tzinfo=service.SA_TZ)
+            allowed, reason = service.queue_member_prompt(ADMIN, member["id"], day)
+            self.assertFalse(allowed)
+            self.assertIn("JOBS UNCERTAIN", reason)
+            self.assertFalse(service.deliver_member_prompt(payload))
+            send.assert_not_called()
+
     def test_prompt_dedupes_and_rechecks_completed_result_at_delivery(self):
         admin, member = self.users()
         day = date(2026, 11, 10)

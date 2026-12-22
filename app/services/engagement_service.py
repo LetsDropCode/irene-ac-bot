@@ -129,9 +129,9 @@ def milestone_message(stats: dict, event_date=None) -> str | None:
     return "\n".join(lines)
 
 
-def send_attendance_milestone(payload: dict) -> bool:
+def send_attendance_milestone(payload: dict, *, job=None) -> bool:
     """Recheck consent and opt-in under a lock before network delivery."""
-    from app.whatsapp import _send_direct
+    from app.services.job_queue_service import send_tt_once
 
     member_id = payload["member_id"]
     event_date = date.fromisoformat(payload["event_date"])
@@ -158,6 +158,4 @@ def send_attendance_milestone(payload: dict) -> bool:
             "WHATSAPP_MILESTONE_TEMPLATE_NAME",
             [str(stats["total"]), str(stats["current_streak"])],
         )
-        if not _send_direct(payload):
-            raise RuntimeError("Milestone WhatsApp send returned false")
-    return True
+        return send_tt_once(payload, job=job)

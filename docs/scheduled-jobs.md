@@ -244,3 +244,24 @@ Production configuration inspection on 11 November 2026 found the five-minute
 Railway job runner, no monthly email cron in Railway or the local crontab,
 one report recipient, and no SMTP host, sender or login configuration. No email
 was sent during inspection. The new trigger must remain off until configured.
+
+## TT delivery recovery
+
+Reminders and attendance milestones keep their existing unique job keys. The worker
+checks eligibility while holding the member and event locks. It commits SENDING
+before the HTTP request. A positive Meta acknowledgement records accepted_at
+and DONE. This means Meta accepted the message. It does not prove handset delivery.
+A skipped job is DONE without accepted_at. Older completed jobs may also lack this field.
+
+An expired RUNNING lease can be retried because the worker has not started a send.
+A connection timeout before sending or explicit Meta rejection follows bounded retry
+with fresh eligibility checks. A lost response, ambiguous HTTP result or expired
+SENDING lease becomes UNCERTAIN. A crash just before network transmission can
+therefore leave a message unsent. The hold favours avoiding duplicate notifications.
+
+Open Admin → System → Uncertain deliveries or send JOBS UNCERTAIN. JOBS STATUS
+includes the count. The read-only history lists job and member IDs, TT date,
+reason and SAST time. Follow the older entries command for the next page.
+Check provider delivery records before following up. Neither Retry failed nor
+Recover tonight resends a held notification. Opting out and back in retains the
+hold. A different TT has its own job key.

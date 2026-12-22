@@ -61,9 +61,9 @@ def queue_incomplete_submission_reminders(now: datetime | None = None):
     return {"event_date": event_date.isoformat(), "queued": queued, "outside_window": False}
 
 
-def send_incomplete_submission_reminder(payload: dict) -> bool:
+def send_incomplete_submission_reminder(payload: dict, *, job=None) -> bool:
     """Recheck eligibility at delivery; never send after confirm/deadline."""
-    from app.whatsapp import _send_direct
+    from app.services.job_queue_service import send_tt_once
 
     now = datetime.now(SA_TZ)
     event_date = date.fromisoformat(payload["event_date"])
@@ -94,6 +94,4 @@ def send_incomplete_submission_reminder(payload: dict) -> bool:
             "WHATSAPP_REMINDER_TEMPLATE_NAME",
             [member["first_name"] or "there"],
         )
-        if not _send_direct(payload):
-            raise RuntimeError("Reminder WhatsApp send returned false")
-    return True
+        return send_tt_once(payload, job=job)

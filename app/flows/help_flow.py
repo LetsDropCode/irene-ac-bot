@@ -131,6 +131,7 @@ MENU_ACTIONS = {
     "JOB STATUS": "ADMIN_JOBS_STATUS",
     "JOBS RUN": "ADMIN_JOBS_RUN",
     "RUN JOBS": "ADMIN_JOBS_RUN",
+    "JOBS UNCERTAIN": "ADMIN_JOBS_UNCERTAIN",
     "JOBS FAILED": "ADMIN_JOBS_FAILED",
     "FAILED JOBS": "ADMIN_JOBS_FAILED",
     "JOBS RETRY": "ADMIN_JOBS_RETRY",
@@ -178,6 +179,7 @@ INTERACTIVE_ACTIONS = {
     "admin_correct": "ADMIN_CORRECT",
     "admin_recover_tonight": "ADMIN_RECOVER_TONIGHT",
     "admin_jobs_status": "ADMIN_JOBS_STATUS",
+    "admin_jobs_uncertain": "ADMIN_JOBS_UNCERTAIN",
     "admin_jobs_failed": "ADMIN_JOBS_FAILED",
     "admin_jobs_retry": "ADMIN_JOBS_RETRY",
     "admin_leaderboards": "ADMIN_LEADERBOARDS",
@@ -253,5 +255,5 @@ def format_help_menu(admin: bool = False) -> str:
         "CORRECT <member id or phone> <4|6|8> <time>\n"
         "ADMIN SUBMIT — add a missed TT for a specific date\n"
         "RECOVER TONIGHT\n"
-        "JOBS STATUS / JOBS RUN / JOBS FAILED / JOBS RETRY"
+        "JOBS STATUS / JOBS RUN / JOBS UNCERTAIN / JOBS FAILED / JOBS RETRY"
     )

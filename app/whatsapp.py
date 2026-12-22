@@ -104,7 +104,7 @@ def _send(payload: Dict[str, Any]) -> bool:
     return True
 
 
-def _send_direct(payload: Dict[str, Any]) -> bool:
+def _send_direct(payload: Dict[str, Any], *, guarded=False) -> bool:
     message_type = payload.get("type")
     recipient = payload.get("to")
     logger.info(
@@ -132,7 +132,19 @@ def _send_direct(payload: Dict[str, Any]) -> bool:
             json=payload,
             headers=headers,
             timeout=(CONNECT_TIMEOUT, READ_TIMEOUT),
+            **({"allow_redirects": False} if guarded else {}),
         )
+
+        if guarded:
+            if 200 <= response.status_code < 300:
+                # Require a provider acknowledgement, not just a proxy's 200.
+                messages = response.json().get("messages")
+                if messages and messages[0].get("id"):
+                    return True
+            elif 400 <= response.status_code < 500 and response.status_code != 408:
+                if response.json().get("error"):
+                    return False
+            raise RuntimeError("Unconfirmed WhatsApp response")
 
         if not response.ok:
             logger.warning(
@@ -150,6 +162,10 @@ def _send_direct(payload: Dict[str, Any]) -> bool:
         return response.ok
 
     except requests.RequestException as e:
+        if guarded:
+            if isinstance(e, requests.ConnectTimeout):
+                return False
+            raise
         logger.exception("WhatsApp send exception to=%s: %s", _mask_phone(recipient), e)
         return False
 
@@ -300,6 +316,7 @@ def send_admin_system_list(to):
     return send_admin_workflow_list(to, "⚙️ *System*\nReview the queue or preview a recovery action.", [
         ("club_settings", "Club Settings", "TT hours, deadlines, reminders and links"),
         ("admin_jobs_status", "Queue status", "Pending, running and failed jobs"),
+        ("admin_jobs_uncertain", "Uncertain deliveries", "Review TT sends held to prevent duplicates"),
         ("admin_jobs_failed", "Failed jobs", "Inspect recent failures"),
         ("admin_jobs_retry", "Retry failed", "Preview up to 10 oldest failures"),
         ("admin_recover_tonight", "Recover tonight", "Preview eligible TT reminders"),

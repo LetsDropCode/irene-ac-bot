@@ -65,7 +65,7 @@ def show_person(sender, day, member_id):
         send_text(sender, "This member no longer has an outstanding result. Send PENDING to refresh.")
         return
     row = rows[0]
-    status_label = {"PENDING": "Queued", "RUNNING": "Sending", "DONE": "Processed", "FAILED": "Failed", "SENT": "Sent to WhatsApp"}
+    status_label = {"UNCERTAIN": "Uncertain · resend blocked", "SENDING": "Sending", "PENDING": "Queued", "RUNNING": "Sending", "DONE": "Processed", "FAILED": "Failed", "SENT": "Sent to WhatsApp"}
     body = (f"*{_name(row)} — {day:%d %B %Y}*\n"
             f"{service.pending_stage(row)}\n"
             f"Reminder: {status_label.get(row.get('reminder_status'), 'None recorded')}\n"

@@ -91,7 +91,9 @@ def prompt_eligibility(row, event_date, now=None):
         inbound = inbound.replace(tzinfo=timezone.utc)
     if not inbound or not timedelta(0) <= now - inbound < timedelta(hours=24):
         return False, "The member needs to message the bot again before a prompt can be resent."
-    if row.get("reminder_status") in {"PENDING", "RUNNING", "DONE"}:
+    if row.get("reminder_status") == "UNCERTAIN":
+        return False, "WhatsApp may have received the reminder. Resend blocked. See JOBS UNCERTAIN."
+    if row.get("reminder_status") in {"PENDING", "RUNNING", "SENDING", "DONE"}:
         return False, "A result reminder is already queued or sent for this TT."
     return True, None
 
@@ -210,3 +212,33 @@ def undo_correction(sender, correction_id):
         cur.execute("""DELETE FROM job_queue WHERE job_type = 'post_confirm_messages'
             AND payload->'submission'->>'id' = %s AND status IN ('PENDING', 'FAILED')""", (str(change["submission_id"]),))
     return True, "Correction undone. The previous result is restored and the undo is recorded."
+
+
+def uncertain_deliveries(sender, before=None):
+    """Read-only history. No phone numbers, names, provider errors or retry actions."""
+    require_admin(sender)
+    with get_cursor(commit=False) as cur:
+        cur.execute("""
+            SELECT id, job_type, payload->>'event_date' AS event_day,
+                   CASE WHEN last_error='Worker interrupted during send'
+                        THEN 'Interrupted' ELSE 'Unconfirmed response' END AS reason,
+                   payload->>'member_id' AS member_id,
+                   (updated_at AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Johannesburg' AS held
+            FROM job_queue WHERE status='UNCERTAIN'
+              AND job_type IN ('incomplete_submission_reminder', 'attendance_milestone')
+              AND (%s IS NULL OR id < %s)
+            ORDER BY id DESC LIMIT 8
+        """, (before, before))
+        rows = cur.fetchall()
+    if not rows:
+        return "No uncertain TT deliveries on this page. SYSTEM · ADMIN"
+    lines = ["*Uncertain TT deliveries*",
+             "WhatsApp may have accepted these messages. Resends are blocked to prevent duplicates.",
+             "Check delivery records before following up. Times in SAST."]
+    for row in rows[:7]:
+        kind = "Reminder" if row["job_type"] == "incomplete_submission_reminder" else "Milestone"
+        lines.append(f"#{row['id']} {kind} · Member {row['member_id']} · TT {row['event_day']} · "
+                     f"{row['reason']} {row['held']:%d %b %H:%M}")
+    if len(rows) > 7:
+        lines.append(f"Older entries · JOBS UNCERTAIN {rows[6]['id']}")
+    return "\n".join(lines + ["SYSTEM · ADMIN"])

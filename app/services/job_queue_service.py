@@ -16,6 +16,7 @@ JOB_POST_CONFIRM_MESSAGES = "post_confirm_messages"
 JOB_WHATSAPP_SEND = "whatsapp_send"
 JOB_INCOMPLETE_REMINDER = "incomplete_submission_reminder"
 JOB_ATTENDANCE_MILESTONE = "attendance_milestone"
+TT_NOTIFICATIONS = (JOB_INCOMPLETE_REMINDER, JOB_ATTENDANCE_MILESTONE)
 JOB_MONTHLY_RECAP = "monthly_recap"
 # All current job handlers are bounded network calls. A five-minute lease is
 # deliberately generous, while still allowing a worker crash to self-heal.
@@ -131,6 +132,7 @@ def recover_stale_running_jobs(
 ):
     """Return jobs abandoned by a crashed worker to a runnable terminal path.
 
+    An interrupted TT send is held for review, even at the attempt limit.
     A job that exhausted its attempts becomes FAILED so the existing admin
     retry route can handle it; otherwise it is put back into PENDING. This is
     performed before every normal job run, rather than relying on an operator
@@ -141,7 +143,7 @@ def recover_stale_running_jobs(
             WITH stale_jobs AS (
                 SELECT id
                 FROM job_queue
-                WHERE status = 'RUNNING'
+                WHERE (status = 'RUNNING' OR status = 'SENDING')
                   AND (
                       locked_at IS NULL
                       OR locked_at <= CURRENT_TIMESTAMP
@@ -153,15 +155,15 @@ def recover_stale_running_jobs(
             )
             UPDATE job_queue q
             SET status = CASE
+                    WHEN q.status = 'SENDING' THEN 'UNCERTAIN'
                     WHEN q.attempts >= q.max_attempts THEN 'FAILED'
                     ELSE 'PENDING'
                 END,
                 run_after = CURRENT_TIMESTAMP,
                 locked_at = NULL,
-                last_error = COALESCE(
-                    q.last_error,
-                    'Recovered after worker lease expired'
-                ),
+                last_error = CASE WHEN q.status = 'SENDING' THEN 'Worker interrupted during send'
+                    ELSE COALESCE(q.last_error,
+                    'Recovered after worker lease expired') END,
                 updated_at = CURRENT_TIMESTAMP
             FROM stale_jobs
             WHERE q.id = stale_jobs.id
@@ -175,7 +177,8 @@ def get_queue_health():
         cur.execute("""
             SELECT
                 COUNT(*) FILTER (WHERE status = 'PENDING') AS pending_jobs,
-                COUNT(*) FILTER (WHERE status = 'RUNNING') AS running_jobs,
+                COUNT(*) FILTER (WHERE status IN ('RUNNING','SENDING')) AS running_jobs,
+                COUNT(*) FILTER (WHERE status = 'UNCERTAIN') AS uncertain_jobs,
                 COUNT(*) FILTER (WHERE status = 'FAILED') AS failed_jobs,
                 COUNT(*) FILTER (WHERE status = 'DONE') AS done_jobs,
                 COALESCE(
@@ -194,6 +197,7 @@ def get_queue_health():
     return {
         "pending_jobs": row.get("pending_jobs") or 0,
         "running_jobs": row.get("running_jobs") or 0,
+        "uncertain_jobs": row.get("uncertain_jobs") or 0,
         "failed_jobs": row.get("failed_jobs") or 0,
         "done_jobs": row.get("done_jobs") or 0,
         "oldest_pending_seconds": row.get("oldest_pending_seconds") or 0,
@@ -304,9 +308,55 @@ def _superseded_prompt(job):
         return bool(cur.fetchone())
 
 
+def send_tt_once(payload, *, job):
+    """Commit the send boundary separately while the caller holds eligibility locks."""
+    from app.whatsapp import _send_direct
+
+    if not job or job["job_type"] not in TT_NOTIFICATIONS:
+        raise ValueError("TT notifications require a claimed job")
+    # Fence expired workers using the original lease, even after a manual retry.
+    with get_cursor() as cur:
+        cur.execute("""
+            UPDATE job_queue SET status='SENDING', updated_at=now(), last_error=NULL
+            WHERE id=%s AND status='RUNNING' AND locked_at=%s AND attempts=%s
+              AND job_type=%s
+        """, (job["id"], job["locked_at"], job["attempts"], job["job_type"]))
+        if not cur.rowcount:
+            return False
+
+    try:
+        accepted = _send_direct(payload, guarded=True)
+    except Exception:
+        # A timeout or lost response is not evidence that Meta rejected the request.
+        logger.warning("Unconfirmed TT delivery for job %s", job["id"])
+        with get_cursor() as cur:
+            cur.execute("""
+                UPDATE job_queue SET status='UNCERTAIN', updated_at=now(),
+                    last_error='No definitive response from WhatsApp'
+                WHERE id=%s AND status='SENDING' AND locked_at=%s
+            """, (job["id"], job["locked_at"]))
+        return False
+
+    # A definite rejection can use normal bounded backoff. A failed commit here
+    # leaves SENDING for conservative recovery, never an unconditional retry.
+    with get_cursor() as cur:
+        cur.execute("""
+            UPDATE job_queue SET status=%s, updated_at=now(),
+                payload=CASE WHEN %s THEN payload || jsonb_build_object('accepted_at', now())
+                             ELSE payload END
+            WHERE id=%s AND status='SENDING' AND locked_at=%s
+        """, ("DONE" if accepted else "RUNNING", accepted, job["id"], job["locked_at"]))
+    if not accepted:
+        raise RuntimeError("WhatsApp rejected TT notification")
+    return True
+
+
 def _run_job(job: dict):
     try:
-        if job["job_type"] == JOB_WHATSAPP_SEND and _superseded_prompt(job):
+        if job["job_type"] in TT_NOTIFICATIONS:
+            if _dispatch_job(job["job_type"], job["payload"], job=job):
+                return
+        elif job["job_type"] == JOB_WHATSAPP_SEND and _superseded_prompt(job):
             logger.info("Skipped superseded TT prompt")
         elif job["job_type"] == JOB_POST_CONFIRM_MESSAGES:
             from app.whatsapp import queue_inbound_replies
@@ -334,6 +384,13 @@ def _run_job(job: dict):
         _mark_job_failed(job, exc)
         return
 
+    if job["job_type"] in TT_NOTIFICATIONS:
+        # Only eligibility skips still own a RUNNING lease here.
+        with get_cursor() as cur:
+            cur.execute("""UPDATE job_queue SET status='DONE', updated_at=now(), last_error=NULL
+                           WHERE id=%s AND status='RUNNING' AND locked_at=%s""",
+                        (job["id"], job["locked_at"]))
+        return
     with get_cursor() as cur:
         cur.execute("""
             UPDATE job_queue
@@ -347,6 +404,11 @@ def _run_job(job: dict):
 def _mark_job_failed(job: dict, exc: Exception):
     next_status = "FAILED" if job["attempts"] >= job["max_attempts"] else "PENDING"
     retry_minutes = min(job["attempts"], 5)
+    guard = ""
+    params = (next_status, retry_minutes, str(exc), job["id"])
+    if job["job_type"] in TT_NOTIFICATIONS:
+        guard = " AND status='RUNNING' AND locked_at=%s"
+        params += (job["locked_at"],)
 
     with get_cursor() as cur:
         cur.execute("""
@@ -356,10 +418,10 @@ def _mark_job_failed(job: dict, exc: Exception):
                 last_error = %s,
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = %s
-        """, (next_status, retry_minutes, str(exc), job["id"]))
+        """ + guard, params)
 
 
-def _dispatch_job(job_type: str, payload: dict):
+def _dispatch_job(job_type: str, payload: dict, *, job=None):
     if job_type == "festive_weekly_notice":
         from app.services.festive_weekly_notifications import deliver
         return deliver(payload)
@@ -392,13 +454,11 @@ def _dispatch_job(job_type: str, payload: dict):
 
     if job_type == JOB_INCOMPLETE_REMINDER:
         from app.services.incomplete_reminder_service import send_incomplete_submission_reminder
-        send_incomplete_submission_reminder(payload)
-        return
+        return send_incomplete_submission_reminder(payload, job=job)
 
     if job_type == JOB_ATTENDANCE_MILESTONE:
         from app.services.engagement_service import send_attendance_milestone
-        send_attendance_milestone(payload)
-        return
+        return send_attendance_milestone(payload, job=job)
 
     if job_type == JOB_POST_CONFIRM_MESSAGES:
         webhook = importlib.import_module("app.webhook")

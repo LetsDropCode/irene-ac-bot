@@ -175,8 +175,8 @@ class JobQueueServiceTests(unittest.TestCase):
         ) as send_milestone:
             service._dispatch_job(service.JOB_INCOMPLETE_REMINDER, reminder)
             service._dispatch_job(service.JOB_ATTENDANCE_MILESTONE, milestone)
-        send_reminder.assert_called_once_with(reminder)
-        send_milestone.assert_called_once_with(milestone)
+        send_reminder.assert_called_once_with(reminder, job=None)
+        send_milestone.assert_called_once_with(milestone, job=None)
 
     def test_post_confirm_job_skips_member_after_consent_withdrawal(self):
         cursor = FakeCursor(row=None)
@@ -374,6 +374,26 @@ class JobQueueServiceTests(unittest.TestCase):
     def test_unknown_job_type_fails_loudly(self):
         with self.assertRaises(ValueError):
             service._dispatch_job("missing", {})
+
+
+class GuardedTransportTests(unittest.TestCase):
+    def test_only_explicit_rejections_or_connect_timeouts_are_safe_to_retry(self):
+        import requests
+        from app import whatsapp
+        with patch.object(whatsapp, "WHATSAPP_TOKEN", "test"), patch.object(
+            whatsapp, "PHONE_NUMBER_ID", "1"
+        ), patch.object(whatsapp._session, "post") as post:
+            payload = {"to": "000001", "type": "template"}
+            post.side_effect = requests.ConnectTimeout()
+            self.assertFalse(whatsapp._send_direct(payload, guarded=True))
+            post.side_effect = None
+            for code, body in [(200, {}), (202, {"messages": []}), (302, {}),
+                               (400, {}), (408, {"error": "timeout"}), (503, {"error": "busy"})]:
+                post.return_value.status_code = code
+                post.return_value.json.return_value = body
+                with self.subTest(code=code), self.assertRaises(RuntimeError):
+                    whatsapp._send_direct(payload, guarded=True)
+                self.assertFalse(post.call_args.kwargs["allow_redirects"])
 
 
 if __name__ == "__main__":

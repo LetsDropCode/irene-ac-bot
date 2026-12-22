@@ -1025,6 +1025,113 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                 cur.execute("SELECT count(*) n FROM job_queue WHERE status='FAILED'")
                 self.assertEqual(cur.fetchone()["n"], 2)
 
+    def _tt_delivery_pair(self):
+        from datetime import datetime
+        from app.services import attendance_service, club_settings
+        day = date(2026, 10, 6)
+        now = datetime(2026, 10, 7, 11, 5, tzinfo=incomplete_reminder_service.SA_TZ)
+        self.enterContext(patch.dict(os.environ, WHATSAPP_REMINDER_TEMPLATE_NAME="test_reminder",
+                                     WHATSAPP_MILESTONE_TEMPLATE_NAME="test_milestone"))
+        clock = self.enterContext(patch.object(incomplete_reminder_service, "datetime"))
+        clock.now.return_value = now
+        member = self._insert_member("27000001", popia_acknowledged=True, reminders_opt_in=True,
+                                     milestones_opt_in=True)
+        self._insert_submission(member["id"], event_date=day, status="PENDING", confirmed=False)
+        incomplete_reminder_service.queue_incomplete_submission_reminders()
+        # Attendance uses PostgreSQL's Johannesburg date, regardless of the CI host.
+        with cursor() as cur:
+            cur.execute("SELECT (now() AT TIME ZONE 'Africa/Johannesburg')::date AS day")
+            today = cur.fetchone()["day"]
+        self.enterContext(patch.object(club_settings, "event_for_week", return_value=today))
+        attendance_service.mark_attendance(member["id"])
+        return member
+
+    def test_tt_interruption_never_replays_and_admin_can_inspect(self):
+        from app.services import admin_workflow_service as admin
+        from app.flows import admin_bulk
+        member = self._tt_delivery_pair()
+        queue = job_queue_service
+        with patch("app.whatsapp._send_direct", side_effect=SystemExit) as transport:
+            for _ in range(2):
+                with self.assertRaises(SystemExit):
+                    queue.run_due_jobs()
+            self.assertEqual(transport.call_count, 2)
+            with cursor() as cur:
+                cur.execute("UPDATE job_queue SET locked_at=now()-interval '1 hour' WHERE status='SENDING'")
+                self.assertEqual(cur.rowcount, 2)
+            self.assertEqual(queue.run_due_jobs(), 0)
+            self.assertEqual(queue.get_queue_health()["uncertain_jobs"], 2)
+            self.assertEqual(queue.retry_failed_jobs(), 0)
+            incomplete_reminder_service.queue_incomplete_submission_reminders()
+            from app.services.attendance_service import mark_attendance
+            mark_attendance(member["id"])
+            self.assertEqual(queue.run_due_jobs(), 0)
+            self.assertEqual(transport.call_count, 2)
+        sender = self._insert_member("270001", popia_acknowledged=True)["phone"]
+        with patch.object(config, "ADMIN_NUMBERS", {sender}), patch.object(
+            webhook, "ADMIN_NUMBERS", {sender}
+        ), patch.object(webhook, "send_text") as send:
+            self.assertEqual(admin_bulk.snapshot(sender, "retry"), ([], 0))
+            with self.assertRaises(PermissionError):
+                admin.uncertain_deliveries(member["phone"])
+            for text, button in [("JOBS UNCERTAIN", None), (None, {"id": "admin_jobs_uncertain"})]:
+                result = route_message(webhook, sender, text, button)
+                self.assertEqual(result["status"], "jobs_uncertain")
+                body = send.call_args.args[1]
+                self.assertIn("Reminder", body)
+                self.assertIn("Milestone", body)
+                self.assertNotIn(member["phone"], body)
+            self.assertIn("No uncertain", admin.uncertain_deliveries(sender, 1))
+
+    def test_tt_stale_worker_cannot_send_or_finish_another_lease(self):
+        self._tt_delivery_pair()
+        queue = job_queue_service
+        old = queue._claim_next_job()
+        with cursor() as cur:
+            cur.execute("UPDATE job_queue SET locked_at=now()-interval '1 hour' WHERE id=%s", (old["id"],))
+        queue.recover_stale_running_jobs()
+        with cursor() as cur:
+            cur.execute("UPDATE job_queue SET run_after=now()+interval '1 hour' WHERE id<>%s", (old["id"],))
+        current = queue._claim_next_job()
+        self.assertEqual(current["id"], old["id"])
+        with patch("app.whatsapp._send_direct", return_value=True) as transport:
+            queue._run_job(old)
+            transport.assert_not_called()
+            queue._run_job(current)
+            queue._run_job(current)
+            transport.assert_called_once()
+            self.assertEqual(queue.get_queue_health()["done_jobs"], 1)
+
+    def test_tt_transport_ambiguity_and_definite_rejection(self):
+        import requests
+        from app import whatsapp
+        self._tt_delivery_pair()
+        queue = job_queue_service
+        with patch.object(whatsapp, "WHATSAPP_TOKEN", "test"), patch.object(
+            whatsapp, "PHONE_NUMBER_ID", "1"
+        ), patch.object(whatsapp._session, "post") as post:
+            post.side_effect = requests.ReadTimeout()
+            queue.run_due_jobs(1)
+            self.assertEqual(queue.get_queue_health()["uncertain_jobs"], 1)
+            post.side_effect = None
+            post.return_value.status_code = 429
+            post.return_value.json.return_value = {"error": {"code": 4}}
+            with self.assertLogs(queue.logger, level="ERROR"):
+                queue.run_due_jobs()
+            self.assertEqual(queue.get_queue_health()["pending_jobs"], 1)
+            with cursor() as cur:
+                cur.execute("UPDATE job_queue SET run_after=now() WHERE status='PENDING'")
+            post.return_value.status_code = 200
+            post.return_value.json.return_value = {"messages": [{"id": "test-id"}]}
+            queue.run_due_jobs()
+            self.assertEqual(post.call_count, 3)
+            self.assertEqual(queue.get_queue_health()["done_jobs"], 1)
+            self.assertEqual(queue.get_queue_health()["uncertain_jobs"], 1)
+            self.assertFalse(post.call_args.kwargs["allow_redirects"])
+            with cursor() as cur:
+                cur.execute("SELECT status FROM job_queue WHERE payload ? 'accepted_at'")
+                self.assertEqual([r["status"] for r in cur.fetchall()], ["DONE"])
+
     def test_manual_retry_reenters_claim_and_done_lifecycle(self):
         job_id = job_queue_service.enqueue_job("integration", {"kind": "retry"}, max_attempts=3)
         with cursor() as cur:

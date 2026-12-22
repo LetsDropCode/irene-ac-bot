@@ -274,6 +274,7 @@ def _format_queue_status(queue: dict) -> str:
         f"Pending: {queue.get('pending_jobs') or 0}\n"
         f"Running: {queue.get('running_jobs') or 0}\n"
         f"Failed: {queue.get('failed_jobs') or 0}\n"
+        f"Uncertain: {queue.get('uncertain_jobs') or 0} · JOBS UNCERTAIN\n"
         f"Done: {queue.get('done_jobs') or 0}\n"
         f"Oldest pending: {queue.get('oldest_pending_seconds') or 0}s\n\n"
         "Commands: JOBS RUN, JOBS FAILED, JOBS RETRY"
