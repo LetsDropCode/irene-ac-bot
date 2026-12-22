@@ -849,3 +849,21 @@ def send_admin_workflow_list(to, body, rows):
                       "button": "Choose", "sections": [{"title": "Admin options", "rows": [
                           {"id": key, "title": title, "description": description}
                           for key, title, description in rows]}]}}})
+
+
+def send_member_form(to, flow_id, token, data):
+    label = "Edit profile" if data else "Complete setup"
+    screen = {"screen": "PROFILE"}
+    if data:
+        screen["data"] = data
+    return _send({
+        "messaging_product": "whatsapp", "to": to, "type": "interactive",
+        "interactive": {
+            "type": "flow",
+            "body": {"text": "Use this form within 30 minutes or continue in chat above."},
+            "action": {"name": "flow", "parameters": {
+                "flow_message_version": "3", "flow_id": flow_id, "flow_token": token,
+                "flow_cta": label, "flow_action": "navigate", "flow_action_payload": screen,
+            }},
+        },
+    })

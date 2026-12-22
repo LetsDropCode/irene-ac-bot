@@ -1,6 +1,7 @@
 """Consent, onboarding, profile, and member menu routing."""
 
 from types import ModuleType
+from app.flows import member_forms
 from app.flows.season_flow import handle_season_message
 
 
@@ -80,6 +81,7 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
         if text == "OK":
             member = actions.create_member(sender, popia_acknowledged=True)
             actions.send_text(sender, "✅ *Step 1 of 3 — Your name*\nSend your first and last name (for example, Lindsay Bull). You can pause and continue later.")
+            member_forms.offer(sender, "register")
             return {"status": "popia_ack"}
 
         if text in {"STOP", "NO", "NO THANKS", "DECLINE"}:
@@ -156,6 +158,7 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
                 actions.send_help_menu(sender, actions.is_admin(sender), dict(member, popia_acknowledged=True))
             else:
                 actions.send_text(sender, "✅ Consent saved. Send HI to continue your saved profile setup.")
+            member_forms.offer(sender, "register")
             return {"status": "popia_ack"}
 
         actions.send_text(
@@ -291,15 +294,7 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
             # transition was not applied; leave it safely incomplete instead.
             actions.send_leaderboard_visibility_buttons(sender)
             return {"status": "onboarding_await_visibility"}
-        actions.send_text(
-            sender,
-            "✅ Your TT profile is complete. "
-            + ("Your results will stay private." if private else "Your results can appear on public leaderboards.")
-            + "\n\nAt TT, send the event code to check in, then record and confirm your result. "
-            "Your profile stays with you across seasons. Type HOW TT WORKS for a quick guide.",
-        )
-        actions.send_onboarding_next_steps(sender)
-        return {"status": "profile_complete"}
+        return member_forms.welcome(actions, sender, private)
 
     season_result = handle_season_message(actions, sender, member, text if not button else None, menu_action)
     if season_result is not None:
@@ -307,6 +302,7 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
 
     if menu_action in {"PROFILE", "EDIT_PROFILE"}:
         actions.send_user_profile(sender, member)
+        member_forms.offer(sender, "edit")
         return {"status": "profile"}
 
     if menu_action == "PROGRESS":
@@ -345,6 +341,7 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
         if (not raw_text or len(raw_text.split()) < 2 or menu_action
             or text in {"CANCEL", "CANCEL PROFILE", "NO THANKS"}):
             actions.send_text(sender, "👋 *Step 1 of 3 — Your name*\nPlease send your first and last name to continue setup.")
+            member_forms.offer(sender, "register")
             return {"status": "await_name"}
 
         parts = raw_text.split()

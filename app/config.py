@@ -111,3 +111,9 @@ def validate_configuration(environ=None) -> None:
         if env == "production":
             raise RuntimeError(message)
         logger.warning(message)
+
+MEMBER_FORMS_ENABLED = os.getenv("MEMBER_FORMS_ENABLED", "").lower() in {"true", "1", "yes"}
+MEMBER_FLOW_IDS = {
+    "register": os.getenv("WHATSAPP_REGISTRATION_FLOW_ID", "").strip(),
+    "edit": os.getenv("WHATSAPP_PROFILE_FLOW_ID", "").strip(),
+}

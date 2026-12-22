@@ -100,12 +100,16 @@ class AdminSubmissionFlowTests(unittest.TestCase):
         self.save.assert_not_called()
 
     def test_flow_webhook_response_is_parsed_and_non_admin_cannot_use_it(self):
-        for response in (json.dumps({"flow_token": "draft-token", "event_date": "2026-10-06"}), "not json", "[]"):
+        calendar = json.dumps({"flow_token": "a" * 32, "event_date": "2026-10-06"})
+        for response in (calendar, "not json", "[]", '{"flow_token":"unknown"}'):
             payload = {"entry": [{"changes": [{"value": {"messages": [{
                 "id": "test-flow-reply", "from": "27000000001", "type": "interactive",
                 "interactive": {"type": "nfm_reply", "nfm_reply": {"response_json": response}},
             }]}}]}]}
             _, sender, text, button = webhook.extract_whatsapp_message(payload)
+            if response != calendar:
+                self.assertIsNone(button)
+                continue
             self.assertEqual(button["id"], "admin_add_calendar")
             with patch.object(webhook, "ADMIN_NUMBERS", frozenset()):
                 self.assertEqual(route_message(webhook, sender, text, button)["status"], "admin_add_forbidden")

@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import sys
 from time import perf_counter
 
@@ -932,14 +933,20 @@ def extract_whatsapp_message(payload: dict):
                     flow_data = {}
                 if not isinstance(flow_data, dict):
                     flow_data = {}
-                if str(flow_data.get("flow_token", "")).startswith("festive."):
+                token = str(flow_data.get("flow_token", ""))
+                if token.startswith("member."):
+                    button = {"id": "member:completion", "data": flow_data}
+                elif token.startswith("festive."):
                     button = {"id": "festive:completion", "flow_token": flow_data.get("flow_token")}
-                else:
+                elif re.fullmatch(r"[a-f0-9]{32}", token):
                     button = {
                         "id": "admin_add_calendar",
                         "flow_token": flow_data.get("flow_token"),
                         "event_date": flow_data.get("event_date"),
                     }
+
+                else:
+                    return message_id, sender, None, None
 
         message_kind = "button" if button else "text" if text else "unknown"
         button_id = button.get("id") if button else None

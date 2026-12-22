@@ -12,6 +12,9 @@ from app.flows.submission_dispatch import handle_submission_message
 
 
 def route_message(actions: ModuleType, sender: str, text: str | None, button: dict | None):
+    if button and button.get("id") == "member:completion":
+        from app.flows.member_forms import complete
+        return complete(actions, sender, button.get("data") or {})
     raw_text = text.strip() if text else None
     if text:
         text = raw_text.upper()

@@ -1,0 +1,109 @@
+{
+  "version": "7.3",
+  "screens": [
+    {
+      "id": "PROFILE",
+      "title": "Edit TT profile",
+      "terminal": true,
+      "success": true,
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "member_profile",
+            "children": [
+              {
+                "type": "TextInput",
+                "name": "first_name",
+                "label": "First name",
+                "required": true,
+                "max-chars": 60
+              },
+              {
+                "type": "TextInput",
+                "name": "last_name",
+                "label": "Surname",
+                "required": true,
+                "max-chars": 60
+              },
+              {
+                "type": "RadioButtonsGroup",
+                "name": "participation_type",
+                "label": "How do you take part?",
+                "required": true,
+                "data-source": [
+                  {
+                    "id": "RUNNER",
+                    "title": "Runner"
+                  },
+                  {
+                    "id": "WALKER",
+                    "title": "Walker"
+                  },
+                  {
+                    "id": "BOTH",
+                    "title": "Both"
+                  }
+                ]
+              },
+              {
+                "type": "RadioButtonsGroup",
+                "name": "visibility",
+                "label": "Leaderboard visibility",
+                "required": true,
+                "data-source": [
+                  {
+                    "id": "PRIVATE",
+                    "title": "Keep my results private"
+                  },
+                  {
+                    "id": "PUBLIC",
+                    "title": "Show my results publicly"
+                  }
+                ]
+              },
+              {
+                "type": "Footer",
+                "label": "Save changes",
+                "on-click-action": {
+                  "name": "complete",
+                  "payload": {
+                    "first_name": "${form.first_name}",
+                    "last_name": "${form.last_name}",
+                    "participation_type": "${form.participation_type}",
+                    "visibility": "${form.visibility}"
+                  }
+                }
+              }
+            ],
+            "init-values": {
+              "first_name": "${data.first_name}",
+              "last_name": "${data.last_name}",
+              "participation_type": "${data.participation_type}",
+              "visibility": "${data.visibility}"
+            }
+          }
+        ]
+      },
+      "data": {
+        "first_name": {
+          "type": "string",
+          "__example__": "Sam"
+        },
+        "last_name": {
+          "type": "string",
+          "__example__": "Green"
+        },
+        "participation_type": {
+          "type": "string",
+          "__example__": "BOTH"
+        },
+        "visibility": {
+          "type": "string",
+          "__example__": "PRIVATE"
+        }
+      }
+    }
+  ]
+}

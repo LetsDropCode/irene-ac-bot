@@ -1,4 +1,4 @@
-"""Create/validate the admin calendar Flow; publish only with --publish.
+"""Create/validate a static bot Flow; publish only with --publish.
 
 Uses the existing WhatsApp token without sending any WhatsApp messages.
 """
@@ -21,7 +21,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--waba-id", required=True)
     parser.add_argument("--publish", action="store_true")
+    parser.add_argument("--flow", choices=["calendar", "register", "edit"], default="calendar")
     args = parser.parse_args()
+    name, asset, setting = FLOW_NAME, ASSET, "WHATSAPP_ADMIN_DATE_FLOW_ID"
+    if args.flow != "calendar":
+        name = f"irene_member_{args.flow}_v1"
+        asset = ASSET.with_name(f"member_{args.flow}.json")
+        setting = "WHATSAPP_REGISTRATION_FLOW_ID" if args.flow == "register" else "WHATSAPP_PROFILE_FLOW_ID"
     import os
     values = {**dotenv_values(ROOT / ".env"), **os.environ}
     token = values.get("WHATSAPP_TOKEN")
@@ -54,25 +60,25 @@ def main():
     phones = list(rows(f"{args.waba_id}/phone_numbers", "id"))
     if phone_id not in {row["id"] for row in phones}:
         raise RuntimeError("This WhatsApp account does not own the bot's phone-number ID")
-    flows = [row for row in rows(f"{args.waba_id}/flows", "id,name,status") if row["name"] == FLOW_NAME]
+    flows = [row for row in rows(f"{args.waba_id}/flows", "id,name,status") if row["name"] == name]
     if len(flows) > 1:
-        raise RuntimeError("Multiple matching calendar Flows exist; select the intended Flow in WhatsApp Manager")
+        raise RuntimeError("Multiple matching Flows exist; select the intended Flow in WhatsApp Manager")
     flow = flows[0] if flows else request("POST", f"{args.waba_id}/flows", data={
-        "name": FLOW_NAME, "categories": json.dumps(["OTHER"]),
+        "name": name, "categories": json.dumps(["OTHER"]),
     })
     flow_id = flow["id"]
-    print("Calendar Flow ID:", flow_id, flush=True)
+    print("Flow ID:", flow_id, flush=True)
     if flow.get("status") != "PUBLISHED":
-        with ASSET.open("rb") as source:
+        with asset.open("rb") as source:
             result = request("POST", f"{flow_id}/assets", data={"name": "flow.json", "asset_type": "FLOW_JSON"},
                              files={"file": ("flow.json", source, "application/json")})
         errors = result.get("validation_errors", [])
         if errors:
             print(json.dumps(errors, indent=2))
-            raise RuntimeError("Calendar Flow validation failed; not published")
+            raise RuntimeError("Flow validation failed; not published")
         if not result.get("success"):
             raise RuntimeError("Meta did not confirm the Flow asset upload; not published")
-        print("Calendar JSON validated by Meta.", flush=True)
+        print("Flow JSON validated by Meta.", flush=True)
         if args.publish:
             result = request("POST", f"{flow_id}/publish")
             if not result.get("success"):
@@ -80,8 +86,8 @@ def main():
     status = request("GET", flow_id, params={"fields": "id,status,validation_errors"})
     print("Flow status:", status.get("status"))
     if args.publish and status.get("status") != "PUBLISHED":
-        raise RuntimeError("Calendar Flow is not published")
-    print(f"After publication, configure WHATSAPP_ADMIN_DATE_FLOW_ID={flow_id} on the bot service.")
+        raise RuntimeError("Flow is not published")
+    print(f"After publication, configure {setting}={flow_id} on the bot service.")
 
 
 if __name__ == "__main__":
