@@ -80,8 +80,8 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
     if not member:
         if text == "OK":
             member = actions.create_member(sender, popia_acknowledged=True)
-            actions.send_text(sender, "✅ *Step 1 of 3 — Your name*\nSend your first and last name (for example, Lindsay Bull). You can pause and continue later.")
-            member_forms.offer(sender, "register")
+            if not member_forms.offer(sender, "register"):
+                actions.send_text(sender, "✅ *Step 1 of 3 — Your name*\nSend your first and last name (for example, Lindsay Bull). You can pause and continue later.")
             return {"status": "popia_ack"}
 
         if text in {"STOP", "NO", "NO THANKS", "DECLINE"}:
@@ -104,11 +104,11 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
             (
                 f"🌳 *Welcome to Irene AC TT*\n_{actions.TAGLINE}._\n\n"
                 "Record your results, track your progress and see your personal bests. "
-                "Setup takes three short steps: name, participation and sharing.\n\n"
+                "Setup covers your name, activity and sharing choice.\n\n"
                 "Reply *OK* to create your TT profile and allow the bot to store "
                 "your profile and TT results.\n\n"
                 "Reply *NO THANKS* to leave without creating a profile. "
-                "Send *PRIVACY* to read how your data is used before deciding."
+                "Send *PRIVACY* to read how your data is used before deciding.\nAfter OK, send REGISTER CHAT if the form doesn’t appear."
             ),
         )
         return {"status": "popia"}
@@ -156,9 +156,8 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
                 actions.send_text(sender, "✅ Welcome back. Your existing profile and results are still here. "
                                   "Send MY SEASON for this year or MY HISTORY for previous results.")
                 actions.send_help_menu(sender, actions.is_admin(sender), dict(member, popia_acknowledged=True))
-            else:
+            elif not member_forms.offer(sender, "register"):
                 actions.send_text(sender, "✅ Consent saved. Send HI to continue your saved profile setup.")
-            member_forms.offer(sender, "register")
             return {"status": "popia_ack"}
 
         actions.send_text(
@@ -171,6 +170,14 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
             ),
         )
         return {"status": "popia"}
+
+    if menu_action == "CLUB_HUB":
+        actions.send_club_hub(sender)
+        return {"status": "club_hub"}
+
+    if menu_action == "NOTIFICATIONS":
+        actions.send_notification_settings(sender, member, actions.recap_messages_available())
+        return {"status": "notifications"}
 
     if menu_action == "NEWS":
         actions.send_text(sender, actions.WHATS_NEW_MESSAGE)
@@ -207,8 +214,8 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
             return {"status": "engagement_setting_failed"}
         actions.send_text(
             sender,
-            f"✅ {preference.title()} messages are now {'on' if enabled else 'off'}. "
-            "You can change this anytime from your profile.",
+            f"✅ {preference.title()} are now {'on' if enabled else 'off'}. "
+            "Send NOTIFICATIONS to review your settings.",
         )
         return {"status": "engagement_setting_updated"}
 
@@ -301,14 +308,16 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
     if season_result is not None:
         return season_result
 
-    if menu_action in {"PROFILE", "EDIT_PROFILE"}:
-        if menu_action == "EDIT_PROFILE":
-            actions.send_profile_buttons(
-                sender, "Change your name or activity here. For sharing options, send PRIVACY."
-            )
-            member_forms.offer(sender, "edit")
-        else:
+    needs_name = not member.get("first_name") or member["first_name"] == "Unknown" or not member.get("last_name")
+    if menu_action == "REGISTER_CHAT" and not needs_name:
+        actions.send_text(sender, "You already have a profile. Send EDIT CHAT to change your details.")
+        return {"status": "already_registered"}
+
+    if menu_action in {"PROFILE", "EDIT_PROFILE", "EDIT_CHAT"} and not needs_name:
+        if menu_action == "PROFILE":
             actions.send_user_profile(sender, member)
+        elif menu_action == "EDIT_CHAT" or not member_forms.offer(sender, "edit"):
+            actions.send_profile_buttons(sender, "Choose what to change. Send PRIVACY for sharing options.")
         return {"status": "profile"}
 
     if menu_action == "PROGRESS":
@@ -339,15 +348,11 @@ def handle_member_message(actions: ModuleType, sender: str, text: str | None, ra
         actions.send_irene_league_standings(sender)
         return {"status": "league_standings"}
 
-    if (
-        not member.get("first_name")
-        or not member.get("last_name")
-        or member["first_name"] == "Unknown"
-    ):
+    if needs_name:
         if (not raw_text or len(raw_text.split()) < 2 or menu_action
             or text in {"CANCEL", "CANCEL PROFILE", "NO THANKS"}):
-            actions.send_text(sender, "👋 *Step 1 of 3 — Your name*\nPlease send your first and last name to continue setup.")
-            member_forms.offer(sender, "register")
+            if menu_action == "REGISTER_CHAT" or not member_forms.offer(sender, "register"):
+                actions.send_text(sender, "👋 *Step 1 of 3 — Your name*\nPlease send your first and last name to continue setup.")
             return {"status": "await_name"}
 
         parts = raw_text.split()

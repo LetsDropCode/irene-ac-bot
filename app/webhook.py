@@ -9,6 +9,7 @@ from time import perf_counter
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
+from app.services.progress_formatter import distance_order
 from app.config import (
     ADMIN_NUMBERS,
     ENV,
@@ -53,6 +54,9 @@ from app.whatsapp import (
     send_self_correction_confirm_buttons,
     send_participation_buttons,
     send_leaderboard_visibility_buttons,
+    send_result_actions,
+    send_club_hub,
+    send_notification_settings,
     send_profile_buttons,
     send_onboarding_actions,
     send_both_submission_buttons,
@@ -400,7 +404,7 @@ def send_user_profile(sender: str, member: dict):
 def send_user_progress(sender: str, member: dict):
     data = get_user_profile(member["id"])
     send_text(sender, f"{format_progress(member, data)}{monthly_goal_suffix(member['id'])}\n\n"
-              "MY RECAP — last month's summary. Type MENU to go back.")
+              "MY STREAK · MY GOAL · MY RECAP · MY SEASON · MY HISTORY · MENU")
 
 
 def monthly_goal_suffix(member_id: int):
@@ -466,7 +470,7 @@ def send_member_history(sender: str, member: dict, year=None, page=1):
 def send_personal_bests(sender: str, member: dict):
     data = get_user_profile(member["id"])
     lines = ["🥇 *Your all-time personal bests*", ""]
-    lines.extend(f"{pb['distance_text']}km — {_format_seconds(pb['best_seconds'])}" for pb in data["pbs"])
+    lines.extend(f"{pb['distance_text']} km — {_format_seconds(pb['best_seconds'])}" for pb in sorted(data["pbs"], key=distance_order))
     if not data["pbs"]:
         lines.append("Your first timed run will set your personal best. Walks remain in MY HISTORY.")
     lines.extend(["", "These cover every season. Send MY SEASON for this year's bests or MY HISTORY for results."])
@@ -750,15 +754,14 @@ def _find_runner_position(rows, member_id: int, distance: str):
 def _milestone_lines(total_runs: int, previous_best, submission: dict):
     lines = []
 
-    if total_runs == 1:
-        lines.append("🎉 Milestone: first TT logged")
-    elif total_runs in {5, 10, 25, 50, 100}:
-        lines.append(f"🎉 Milestone: {total_runs} TTs logged")
-
+    distance = submission["distance_text"]
     if previous_best is None:
-        lines.append(f"🥇 Badge: first {submission['distance_text']}km result")
+        lines.append(f"🥇 Your first {distance} km personal best!")
     elif submission["seconds"] < previous_best:
-        lines.append(f"🥇 Badge: {submission['distance_text']}km PB")
+        improvement = _format_improvement(previous_best - submission["seconds"])
+        lines.append(f"🥇 {distance} km PB by {improvement}")
+    if total_runs in {5, 10, 25, 50, 100}:
+        lines.append(f"🎉 Milestone: {total_runs} TTs logged")
 
     return lines
 
@@ -809,17 +812,10 @@ def send_post_confirm_messages(
         if submission.get("id") and submission.get("event_date"):
             previous_runs = get_previous_comparable_runs(member_id, submission)
             comparison = pace_comparison_lines(submission, previous_runs)
-            if comparison:
+            if comparison and previous_runs:
                 lines.extend(["", "*Pace progress*", *comparison])
     except Exception:
         logger.exception("Deterministic pace comparison failed")
-
-    highlights = []
-    if previous_best is None:
-        highlights.append(f"First recorded {submission['distance_text']} km result")
-    elif submission["seconds"] < previous_best:
-        diff = previous_best - submission["seconds"]
-        highlights.append(f"PB by {_format_improvement(diff)}")
 
     progress = []
     if profile.get("total_runs"):
@@ -834,9 +830,7 @@ def send_post_confirm_messages(
     if position:
         progress.append(f"Tonight's {submission['distance_text']} km position: #{position}")
 
-    highlights.extend(
-        _milestone_lines(profile.get("total_runs") or 0, previous_best, submission)
-    )
+    highlights = _milestone_lines(profile.get("total_runs") or 0, previous_best, submission)
 
     if progress:
         lines.extend(["", "*Progress*", *progress])
@@ -875,11 +869,14 @@ def send_post_confirm_messages(
         logger.error("Insight engine failed")
 
     if profile.get("total_runs") == 1:
-        lines.extend(["", "Your first TT is in the books! Find it anytime in MY HISTORY. "
-                      "MY SEASON tracks this year; MY PBS keeps your all-time bests. "
-                      "Optional unfinished-result reminders: REMINDERS ON."])
-    lines.extend(["", "MENU for options · FIX RESULT to correct this TT while open."])
-    if send_text(sender, "\n".join(lines)) is False:
+        lines.extend(["", "MY HISTORY shows your results across seasons."])
+    lines.extend(["", "Send FIX RESULT to correct this TT while open."])
+    body = "\n".join(lines)
+    if len(body.encode("utf-16-le")) <= 2048:
+        queued = send_result_actions(sender, body)
+    else:
+        queued = send_text(sender, body + "\nMY PROGRESS · MENU")
+    if queued is False:
         raise RuntimeError("WhatsApp post-confirm reply was not accepted")
 
 

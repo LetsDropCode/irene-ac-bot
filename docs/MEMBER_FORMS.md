@@ -31,12 +31,12 @@ published v1 forms by name. For later JSON revisions use new versioned names.
 ## Device checks
 
 - From a new number send HI. Check that NO THANKS creates no profile.
-  Reply OK to consent. Verify the name prompt and form arrive separately.
+  Reply OK to consent. Verify only the form arrives when enabled. Send REGISTER CHAT if it does not appear.
   Submit a compound first name, Both and Private. Confirm the profile shows
   the correct details and no result was created.
-- Send MY PROFILE or EDIT PROFILE. Check the current details are prefilled.
+- Send MY PROFILE, tap Edit profile or send EDIT PROFILE directly. Check the current details are prefilled.
   Change participation and verify visibility stays private.
-- Ignore the form and finish through chat. Try the old form and verify
+- Send REGISTER CHAT or EDIT CHAT and finish through chat. Try the old form and verify
   the chat choices remain. Check Edit name and Change type independently.
 - Each new form replaces the previous one. After 30 minutes send HI for
   unfinished registration or EDIT PROFILE to request a fresh edit form.

@@ -35,10 +35,10 @@ class ProgressFormatterTests(unittest.TestCase):
 
         self.assertIn("Lindsay, your progress", message)
         self.assertIn("TT activities: 6", message)
-        self.assertIn("Latest: 4km — 27:41 (6:55/km)", message)
-        self.assertIn("· 2026-10-20", message)
+        self.assertIn("Latest: 4 km — 27:41 (6:55/km)", message)
+        self.assertIn("· 20 Oct 2026", message)
         self.assertIn("Next milestone: 10 activities (4 to go)", message)
-        self.assertIn("4km — 27:41", message)
+        self.assertIn("4 km — 27:41", message)
         self.assertNotIn("Trend: 🔥 Improving", message)
         self.assertIn("Compared with your last 4 km TT: 0:40 faster.", message)
         self.assertIn("Rolling 3-TT pace: 5:10/km", message)
@@ -67,7 +67,7 @@ class ProgressFormatterTests(unittest.TestCase):
         )
 
         self.assertIn("No TT activities logged yet.", message)
-        self.assertIn("Next milestone: 1 activities (1 to go)", message)
+        self.assertIn("Next milestone: 1 activity (1 to go)", message)
 
     def test_formats_walker_specific_progress(self):
         message = format_progress(

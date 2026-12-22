@@ -208,14 +208,14 @@ def send_main_menu_list(to: str, admin: bool = False, member: dict | None = None
             "description": "Tonight, season bests, all-time PBs and rankings.",
         },
         {
-            "id": "menu_shop",
-            "title": "The Irene Shop",
-            "description": "Shop Irene AC gear and products.",
+            "id": "menu_club",
+            "title": "Club Hub",
+            "description": "News, club events, shop and league standings.",
         },
         {
-            "id": "menu_league_standings",
-            "title": "League standings",
-            "description": "Open The Irene League standings.",
+            "id": "menu_notifications",
+            "title": "Notifications",
+            "description": "Choose reminders, milestone messages and recaps.",
         },
         {
             "id": "menu_history",
@@ -842,7 +842,7 @@ def send_onboarding_actions(to: str, checkin_available: bool = False, *, private
         "interactive": {"type": "button", "body": {"text":
             f"✅ Your TT profile is complete. {visibility}\n\n"
             "At TT, send the event code to check in, then record and confirm your result. "
-            "Manage optional reminders and milestones in My profile."},
+            "Send NOTIFICATIONS to choose reminders and milestones."},
             "action": {"buttons": buttons}},
     })
 
@@ -864,6 +864,8 @@ def send_admin_workflow_list(to, body, rows):
 
 def send_member_form(to, flow_id, token, data):
     label = "Edit profile" if data else "Complete setup"
+    body = ("Review your details and leaderboard sharing. Prefer chat? Send EDIT CHAT."
+            if data else "Set up your TT profile and choose who sees your results. Prefer chat? Send REGISTER CHAT.")
     screen = {"screen": "PROFILE"}
     if data:
         screen["data"] = data
@@ -871,10 +873,60 @@ def send_member_form(to, flow_id, token, data):
         "messaging_product": "whatsapp", "to": to, "type": "interactive",
         "interactive": {
             "type": "flow",
-            "body": {"text": f"{label} within 30 minutes or use the chat options."},
+            "body": {"text": body + "\n\nThis form expires in 30 minutes."},
             "action": {"name": "flow", "parameters": {
                 "flow_message_version": "3", "flow_id": flow_id, "flow_token": token,
                 "flow_cta": label, "flow_action": "navigate", "flow_action_payload": screen,
             }},
         },
     })
+
+
+def _member_list(to, title, body, rows):
+    return _send({
+        "messaging_product": "whatsapp", "to": to, "type": "interactive",
+        "interactive": {
+            "type": "list", "body": {"text": body},
+            "action": {"button": title, "sections": [{"title": title, "rows": [
+                {"id": key, "title": label, "description": info}
+                for key, label, info in rows
+            ]}]},
+        },
+    })
+
+
+def send_club_hub(to):
+    from app.services.festive_config import enabled
+    rows = [
+        ("menu_news", "Club news", "See the latest bot updates."),
+        ("menu_shop", "The Irene Shop", "Browse club gear."),
+        ("menu_league_standings", "League standings", "View the Irene League standings."),
+        ("back_menu", "Main menu", "Return to TT options."),
+    ]
+    if enabled(to):
+        rows.insert(0, ("club_runs", "Festive runs", "Browse the calendar. Send FESTIVE HELP for hosting and joining."))
+    return _member_list(to, "Club Hub", "🌳 *Irene AC Club Hub*\nChoose a club activity or update.", rows)
+
+
+def send_notification_settings(to, member, recaps_available):
+    rows = []
+    lines = ["🔔 *Your notifications*"]
+    for key, label, detail in [
+        ("reminders", "Reminders", "Unfinished TT results"),
+        ("milestones", "Milestones", "Attendance celebrations"),
+        ("recaps", "Recaps", "Monthly activity summaries"),
+    ]:
+        current = bool(member.get(f"{key}_opt_in"))
+        available = key != "recaps" or recaps_available
+        state = "On" if current else "Off"
+        lines.append(f"{label} · {state}" + ("" if available else " (delivery unavailable)"))
+        if current or available:
+            value = "off" if current else "on"
+            rows.append((f"pref_{key}_{value}", f"Turn {label.lower()} {value}", detail))
+    rows.append(("back_menu", "Main menu", "Return without changes."))
+    lines.append("\nChoose one change or send REMINDERS, MILESTONES or RECAPS followed by ON or OFF.")
+    return _member_list(to, "Change settings", "\n".join(lines), rows)
+
+
+def send_result_actions(to, body):
+    return send_admin_workflow_buttons(to, body, [("menu_progress", "My progress"), ("back_menu", "Menu")])

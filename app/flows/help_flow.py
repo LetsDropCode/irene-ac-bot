@@ -1,6 +1,11 @@
 HELP_COMMANDS = {"HELP", "MENU", "START", "\\HELP", "/HELP", "?"}
 
 MENU_ACTIONS = {
+    "REGISTER CHAT": "REGISTER_CHAT",
+    "EDIT CHAT": "EDIT_CHAT",
+    "CLUB HUB": "CLUB_HUB",
+    "NOTIFICATIONS": "NOTIFICATIONS",
+    "SETTINGS": "NOTIFICATIONS",
     "NEWS": "NEWS",
     "WHATS NEW": "NEWS",
     "WHAT'S NEW": "NEWS",
@@ -130,6 +135,11 @@ MENU_ACTIONS = {
 }
 
 INTERACTIVE_ACTIONS = {
+    "menu_club": "CLUB_HUB",
+    "menu_notifications": "NOTIFICATIONS",
+    "menu_news": "NEWS",
+    **{f"pref_{key}_{value}": f"{key}_{value}".upper()
+       for key in ("reminders", "milestones", "recaps") for value in ("on", "off")},
     "menu_submit": "SUBMIT",
     "menu_profile": "PROFILE",
     "menu_progress": "PROGRESS",
@@ -215,7 +225,7 @@ def format_help_menu(admin: bool = False) -> str:
         "8 - Stop leaderboard sharing\n"
         "9 - Start leaderboard sharing\n\n"
         "Seasons: MY SEASON, MY HISTORY, MY PBS, SEASON LEADERBOARD\n"
-        "Getting started: HOW TT WORKS · NEWS · EDIT PROFILE\n"
+        "HOW TT WORKS · CLUB HUB · NEWS · NOTIFICATIONS\nEDIT PROFILE · EDIT CHAT · REGISTER CHAT\n"
         "Privacy: PRIVACY, MY DATA, DELETE MY DATA\n"
         "Extras: MY STREAK, REMINDERS ON/OFF, MILESTONES ON/OFF\n\n"
         "Tip: you can send HELP anytime."

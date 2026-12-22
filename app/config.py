@@ -52,8 +52,8 @@ WHATS_NEW_MESSAGE = os.getenv(
         "✨ *What’s new at Irene AC TT*\n\n"
         "Your bot now does more than capture results:\n"
         "• View *My progress* for milestones, PBs and trends\n"
-        "• Open *The Irene Shop* and *Irene League Standings* from the menu\n"
-        "• Check your *profile* and update your details\n"
+        "• Open *The Irene Shop* and *Irene League Standings* from *Club Hub*\n"
+        "• Send NOTIFICATIONS to choose your alerts\n"
         "• See runner results and walker activity on the leaderboard\n\n"
         "Send *HELP* anytime to explore the menu."
     ),

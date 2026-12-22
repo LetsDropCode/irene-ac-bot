@@ -145,7 +145,7 @@ def handle_submission_message(actions: ModuleType, sender: str, text: str | None
         status_prefix = "both_" if is_both_workout else "walker_"
 
         if text and not submission["time_text"]:
-            submission = actions.save_workout_for_confirmation(submission["id"], text)
+            submission = actions.save_workout_for_confirmation(submission["id"], raw_text or text)
             actions.clear_profile_state(member["id"])
             if not submission:
                 actions.send_text(sender, "⚠️ I couldn't save that workout note. Please send it again.")

@@ -357,12 +357,12 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                     result = handle_submission_message(webhook, member["phone"], note.upper(), note, None, None, member)
                     prefix = "both" if participation == "BOTH" else "walker"
                     self.assertEqual(result, {"status": f"{prefix}_workout_confirm"})
-                    review.assert_called_once_with(member["phone"], note.upper())
+                    review.assert_called_once_with(member["phone"], note)
                     distances.assert_not_called()
                     result = handle_submission_message(webhook, member["phone"], None, None, {"id": "confirm"}, None, member)
                     self.assertEqual(result, {"status": "workout_confirmed"})
                 saved = submission_service.get_completed_submission_for_current_event(member["id"])
-                self.assertEqual(saved["time_text"], note.upper())
+                self.assertEqual(saved["time_text"], note)
                 self.assertEqual(saved["mode"], "WORKOUT")
                 self.assertIsNone(saved["distance_text"])
 

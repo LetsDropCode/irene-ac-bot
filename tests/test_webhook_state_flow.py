@@ -497,7 +497,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         result, mocks, _ = await self.call_webhook(text_payload(body="REMINDERS ON"))
         self.assertEqual(result, {"status": "engagement_setting_updated"})
         mocks["set_engagement_preference"].assert_called_once_with(42, "reminders", True)
-        self.assertIn("Reminders messages are now on", mocks["send_text"].call_args.args[1])
+        self.assertIn("Reminders are now on", mocks["send_text"].call_args.args[1])
 
     async def test_member_can_turn_off_milestone_messages(self):
         result, mocks, _ = await self.call_webhook(text_payload(body="MILESTONES OFF"))
@@ -2083,7 +2083,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, {"status": "progress"})
         sent = mocks["send_text"].call_args.args[1]
         self.assertIn("Lindsay, your progress", sent)
-        self.assertIn("Latest: 4km — 27:41", sent)
+        self.assertIn("Latest: 4 km — 27:41", sent)
 
     async def test_list_menu_progress_selection_sends_personal_progress(self):
         result, mocks, _ = await self.call_webhook(
@@ -2287,7 +2287,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         mocks["send_distance_buttons"].assert_called_once_with("27999999999")
 
     async def test_fresh_walker_workout_is_saved_for_confirmation(self):
-        saved = submission(distance_text=None, time_text="EASY 5KM WALK", seconds=0, mode="WORKOUT")
+        saved = submission(distance_text=None, time_text="Easy 5km walk", seconds=0, mode="WORKOUT")
 
         result, mocks, _ = await self.call_webhook(
             text_payload(body="Easy 5km walk"),
@@ -2297,11 +2297,11 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result, {"status": "walker_workout_confirm"})
-        mocks["save_workout_for_confirmation"].assert_called_once_with(101, "EASY 5KM WALK")
+        mocks["save_workout_for_confirmation"].assert_called_once_with(101, "Easy 5km walk")
         mocks["confirm_submission"].assert_not_called()
         mocks["confirm_workout_submission"].assert_not_called()
         mocks["send_workout_confirm_buttons"].assert_called_once_with(
-            "27999999999", "EASY 5KM WALK"
+            "27999999999", "Easy 5km walk"
         )
 
     async def test_walker_workout_confirm_completes_the_saved_submission(self):
@@ -2424,7 +2424,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
             )
 
     async def test_both_workout_is_saved_for_confirmation(self):
-        saved = submission(distance_text=None, time_text="EASY 5KM WALK", seconds=0, mode="WORKOUT")
+        saved = submission(distance_text=None, time_text="Easy 5km walk", seconds=0, mode="WORKOUT")
         result, mocks, _ = await self.call_webhook(
             text_payload(body="Easy 5km walk"),
             member_data=member(participation_type="BOTH", profile_state="BOTH_WORKOUT"),
@@ -2433,18 +2433,18 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result, {"status": "both_workout_confirm"})
-        mocks["save_workout_for_confirmation"].assert_called_once_with(101, "EASY 5KM WALK")
+        mocks["save_workout_for_confirmation"].assert_called_once_with(101, "Easy 5km walk")
         mocks["clear_profile_state"].assert_called_once_with(42)
         mocks["send_workout_confirm_buttons"].assert_called_once_with(
-            "27999999999", "EASY 5KM WALK"
+            "27999999999", "Easy 5km walk"
         )
 
     async def test_both_workout_confirm_completes_the_saved_submission(self):
-        completed = submission(status="COMPLETE", distance_text=None, time_text="EASY 5KM WALK", seconds=0, mode="WORKOUT")
+        completed = submission(status="COMPLETE", distance_text=None, time_text="Easy 5km walk", seconds=0, mode="WORKOUT")
         result, mocks, _ = await self.call_webhook(
             button_payload(button_id="confirm", title="Confirm"),
             member_data=member(participation_type="BOTH"),
-            submission_data=submission(distance_text=None, time_text="EASY 5KM WALK", mode="WORKOUT"),
+            submission_data=submission(distance_text=None, time_text="Easy 5km walk", mode="WORKOUT"),
             confirm_workout_submission=completed,
         )
 
@@ -2456,7 +2456,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         result, mocks, _ = await self.call_webhook(
             button_payload(button_id="edit", title="Edit"),
             member_data=member(participation_type="BOTH"),
-            submission_data=submission(distance_text=None, time_text="EASY 5KM WALK", mode="WORKOUT"),
+            submission_data=submission(distance_text=None, time_text="Easy 5km walk", mode="WORKOUT"),
             reopen_workout_submission_for_edit=reopened,
         )
 
@@ -2474,7 +2474,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
             tt_code_verified=True,
             mode="WORKOUT",
             distance_text=None,
-            time_text="45 MIN WALK",
+            time_text="45 min walk",
             seconds=0,
             event_date="2026-09-08",
         )
@@ -2491,7 +2491,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
             tt_code_verified=True,
             mode="WORKOUT",
             distance_text=None,
-            time_text="50 MIN BRISK WALK",
+            time_text="50 min brisk walk",
             seconds=0,
             event_date="2026-09-08",
         )
@@ -2500,7 +2500,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
             tt_code_verified=True,
             mode="WORKOUT",
             distance_text=None,
-            time_text="50 MIN BRISK WALK",
+            time_text="50 min brisk walk",
             seconds=0,
             confirmed=True,
             event_date="2026-09-08",
@@ -2548,11 +2548,11 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(choice_result, {"status": "both_workout"})
         choice_mocks["set_submission_mode"].assert_called_once_with(101, "WORKOUT")
         self.assertEqual(original_result, {"status": "both_workout_confirm"})
-        original_mocks["save_workout_for_confirmation"].assert_called_once_with(101, "45 MIN WALK")
+        original_mocks["save_workout_for_confirmation"].assert_called_once_with(101, "45 min walk")
         self.assertEqual(edit_result, {"status": "workout_edit"})
         edit_mocks["reopen_workout_submission_for_edit"].assert_called_once_with(101)
         self.assertEqual(corrected_result, {"status": "both_workout_confirm"})
-        corrected_mocks["save_workout_for_confirmation"].assert_called_once_with(101, "50 MIN BRISK WALK")
+        corrected_mocks["save_workout_for_confirmation"].assert_called_once_with(101, "50 min brisk walk")
         corrected_mocks["send_both_submission_buttons"].assert_not_called()
         self.assertEqual(confirm_result, {"status": "workout_confirmed"})
         confirm_mocks["confirm_workout_submission"].assert_called_once_with(101)
@@ -3009,7 +3009,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
     async def test_post_confirm_job_retries_if_message_cannot_be_queued(self):
         with patch.object(webhook_module, "get_user_profile", return_value={"total_runs": 0, "recent": []}), patch.object(
             webhook_module, "get_runner_leaderboard", return_value=[]
-        ), patch.object(webhook_module, "send_text", return_value=False):
+        ), patch.object(webhook_module, "send_result_actions", return_value=False):
             with self.assertRaisesRegex(RuntimeError, "post-confirm reply"):
                 webhook_module.send_post_confirm_messages(
                     "2771", 42, "Runner",
@@ -3019,7 +3019,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_post_confirm_coaching_compares_the_submission_distance(self):
         with ExitStack() as stack:
-            stack.enter_context(patch.object(webhook_module, "send_text"))
+            stack.enter_context(patch.object(webhook_module, "send_result_actions"))
             stack.enter_context(patch.object(webhook_module, "get_runner_leaderboard", return_value=[]))
             stack.enter_context(patch.object(webhook_module, "get_user_profile", return_value={
                 "total_runs": 4,
@@ -3045,7 +3045,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_post_confirm_reply_shows_deterministic_last_tt_and_rolling_pace(self):
         with ExitStack() as stack:
-            send = stack.enter_context(patch.object(webhook_module, "send_text"))
+            send = stack.enter_context(patch.object(webhook_module, "send_result_actions"))
             stack.enter_context(patch.object(webhook_module, "get_runner_leaderboard", return_value=[]))
             stack.enter_context(patch.object(webhook_module, "get_user_profile", return_value={
                 "total_runs": 4, "recent": [],
@@ -3075,7 +3075,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         messages = []
 
         with ExitStack() as stack:
-            stack.enter_context(patch.object(webhook_module, "send_text", side_effect=lambda _to, body: messages.append(body)))
+            stack.enter_context(patch.object(webhook_module, "send_result_actions", side_effect=lambda _to, body: messages.append(body)))
             stack.enter_context(
                 patch.object(
                     webhook_module,
@@ -3121,11 +3121,11 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Distance: 4 km", messages[0])
         self.assertIn("Time: 27:41", messages[0])
         self.assertIn("Pace: 6:55/km", messages[0])
-        self.assertIn("- PB by 2:19", messages[0])
+        self.assertIn("4 km PB by 2:19", messages[0])
         self.assertIn("Lifetime TT activities: 5", messages[0])
         self.assertIn("Tonight's 4 km position: #2", messages[0])
         self.assertIn("🎉 Milestone: 5 TTs logged", messages[0])
-        self.assertIn("🥇 Badge: 4km PB", messages[0])
+        self.assertEqual(messages[0].count("PB"), 1)
         self.assertIn("*Coach note*", messages[0])
         self.assertIn("Keep building steadily.", messages[0])
         context = coach_for_result.call_args.args[0]

@@ -41,7 +41,7 @@ def offer(sender, mode):
         if mode == "edit":
             data = {key: member[key] for key in ("first_name", "last_name", "participation_type")}
             data["visibility"] = "PRIVATE" if member["leaderboard_opt_out"] else "PUBLIC"
-        send_member_form(sender, flow_id, token, data)
+        return send_member_form(sender, flow_id, token, data)
     except Exception:
         logger.warning("Member form unavailable, continuing in chat", exc_info=True)
 

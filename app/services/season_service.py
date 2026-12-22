@@ -3,6 +3,7 @@
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+from app.services.progress_formatter import display_date, distance_order
 from app.db import get_cursor
 from app.services.profile_formatter import _format_seconds
 
@@ -104,7 +105,7 @@ def format_season_summary(data):
     lines = [f"🌳 *Your {year} TT season*", "", f"TT check-ins: {data['attendance']}",
              f"Completed activities: {data['total']}", f"Walks / workouts: {data['walks']}",
              "", "🥇 *Season bests*"]
-    lines.extend(f"{pb['distance_text']}km — {_format_seconds(pb['best_seconds'])}" for pb in data["pbs"])
+    lines.extend(f"{pb['distance_text']} km — {_format_seconds(pb['best_seconds'])}" for pb in sorted(data["pbs"], key=distance_order))
     if not data["pbs"]:
         lines.append("Your first timed run this season will set your season best.")
     if not data["total"]:
@@ -122,13 +123,13 @@ def format_history(year, page, rows, has_more):
         if row["id"] is None:
             detail = "Checked in · no completed result"
         elif row.get("distance_text"):
-            detail = f"{row['distance_text']}km — {row.get('time_text') or 'Time not recorded'}"
+            detail = f"{row['distance_text']} km · {row.get('time_text') or 'Time not recorded'}"
         else:
             # Keep long free-text workouts within a WhatsApp-sized page.
             note = row.get("time_text") or "Completed"
             shortened = shortened or len(note) > 200
             detail = f"Walk / workout — {note[:200]}" + ("…" if len(note) > 200 else "")
-        lines.append(f"• {row['event_date']}: {detail}")
+        lines.append(f"• {display_date(row['event_date'])} · {detail}")
     if not rows:
         lines.append("No TT activities on this page.")
     if shortened:
