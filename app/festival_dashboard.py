@@ -25,7 +25,6 @@ def issue(actions, sender, practice=False):
     if not festival_window.committee(sender):
         actions.send_text(sender, "The web dashboard is restricted to authorised race organisers.")
         return {"status":"festival_web_denied"}
-    code = secrets.token_hex(10).upper()
     with get_cursor() as cur:
         if practice:
             _, _, w = festival_window.read(cur)
@@ -33,12 +32,19 @@ def issue(actions, sender, practice=False):
                 actions.send_text(sender,"Practice is closed.")
                 return {"status":"festival_practice_closed"}
         cur.execute("DELETE FROM festival_dashboard_access_2027 WHERE expires<=now()")
+        cur.execute("SELECT pg_advisory_xact_lock(2027032205)")
+        cur.execute("SELECT digest FROM festival_dashboard_access_2027 WHERE login")
+        pending = {row["digest"] for row in cur.fetchall()}
+        while True:
+            code = f"{secrets.randbelow(100000):05d}"
+            if digest(code) not in pending:
+                break
         cur.execute("""INSERT INTO festival_dashboard_access_2027 VALUES (%s,%s,true,now()+interval '5 minutes')
                        ON CONFLICT (actor) WHERE login DO UPDATE SET digest=excluded.digest, expires=excluded.expires""",
                     (digest(code),sender))
     domain = os.getenv("RAILWAY_PUBLIC_DOMAIN") or "web-production-5cec.up.railway.app"
     url = f"https://{domain}/festival" + ("#practice" if practice else "")
-    actions.send_text(sender, f"Festival Run dashboard\n{url}\n\nPrivate one-time code (5 minutes)\n{code}\n"
+    actions.send_text(sender, f"Festival Run dashboard\n{url}\n\nPrivate 5-digit code (5 minutes)\n{code}\n"
                               "Enter only on the dashboard. Do not forward.")
     return {"status":"festival_web"}
 
@@ -54,14 +60,23 @@ def result(data, status=200):
 
 @router.post("/login")
 def login(request: Request):
-    code = request.headers.get("X-Festival-Code","").strip().upper()
-    if not re.fullmatch("[A-F0-9]{20}",code):
+    code = request.headers.get("X-Festival-Code","").strip()
+    if not re.fullmatch("[0-9]{5}",code):
         return result({},401)
     with get_cursor() as cur:
+        # Code-only login has no account identifier. Share the attempt limit across replicas.
+        cur.execute("SELECT pg_advisory_xact_lock(2027032205)")
+        cur.execute("""SELECT count(*) AS failures FROM festival_history_2027
+                       WHERE kind='Invalid login code' AND occurred>now()-interval '5 minutes'""")
+        if cur.fetchone()["failures"] >= 5:
+            return result({},429)
         cur.execute("""DELETE FROM festival_dashboard_access_2027 WHERE digest=%s AND login
                        AND expires>now() RETURNING actor""",(digest(code),))
         row = cur.fetchone()
         if not row or not festival_window.committee(row["actor"]):
+            cur.execute("SELECT 1 FROM festival_dashboard_access_2027 WHERE login AND expires>now() LIMIT 1")
+            if cur.fetchone():
+                web.audit(cur,"","Invalid login code",False)
             return result({},401)
         web.audit(cur,row["actor"],"Signed in",request.headers.get("X-Festival")=="practice")
         session = secrets.token_urlsafe(32)

@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Committee hub · Irene Festival Run</title>
-<link rel="stylesheet" href="/assets/festival.css?v=26"><script defer src="/assets/festival.js?v=26"></script></head>
+<link rel="stylesheet" href="/assets/festival.css?v=26"><script defer src="/assets/festival.js?v=27"></script></head>
 <body><header><div class="wrap row"><img src="/assets/irene-tree-logo.jpeg" alt="" width="46" height="46">
 <div><strong>Irene Athletics Club</strong><small>Festival Run · 22 March 2027</small></div><div class="spacer"></div>
 <button id="mode" hidden></button><button id="logout" hidden>Sign out</button></div></header>
 <main class="wrap">
 <section id="login" hidden><div class="eyebrow">Committee sign-in</div><h1>Festival Run committee hub</h1>
 <p>Send <b>VOLUNTEER WEB</b> to the Irene AC WhatsApp bot from an authorised number. Enter the private code within five minutes.</p>
-<form id="auth"><label for="code">One-time code</label><input autocomplete="one-time-code" id="code" required maxlength="24" spellcheck="false">
+<form id="auth"><label for="code">5-digit code</label><input autocomplete="one-time-code" id="code" required inputmode="numeric" pattern="[0-9]{5}" minlength="5" maxlength="5" spellcheck="false">
 <button class="primary">Sign in</button></form><p id="error" role="alert"></p></section>
 <div id="notice" role="status">Checking access…</div>
 <div id="board" hidden>

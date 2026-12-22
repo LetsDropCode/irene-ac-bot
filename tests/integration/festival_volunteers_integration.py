@@ -191,8 +191,12 @@ class FestivalSignup(unittest.TestCase):
             with patch.object(web,"get_cursor",side_effect=lambda *args: nullcontext(cur)):
                 self.assertEqual(client.get("/festival/data").status_code,401)
                 self.assertEqual(web.issue(actions,"27999999999")["status"],"festival_web_denied")
-                web.issue(actions,editor,True)
+                with patch.object(web.secrets,"randbelow",return_value=42):
+                    web.issue(actions,editor,True)
                 code=actions.send_text.call_args.args[1].splitlines()[-2]
+                self.assertEqual(code,"00042")
+                for invalid in ["0042","000042","ABCDE","A"*20]:
+                    self.assertEqual(client.post("/festival/login",headers={"X-Festival-Code":invalid}).status_code,401)
                 headers={"X-Festival-Code":code}
                 self.assertEqual(client.post("/festival/login",headers=headers).status_code,200)
                 self.assertEqual(client.post("/festival/login",headers=headers).status_code,401)
@@ -275,6 +279,14 @@ class FestivalSignup(unittest.TestCase):
                 web.issue(actions,editor)
                 code=actions.send_text.call_args.args[1].splitlines()[-2]
                 self.assertEqual(client.post("/festival/login",headers={"X-Festival-Code":code}).status_code,200)
+                web.issue(actions,editor)
+                otp=actions.send_text.call_args.args[1].splitlines()[-2]
+                wrong="00001" if otp!="00001" else "00002"
+                for _ in range(5):
+                    self.assertEqual(client.post("/festival/login",headers={"X-Festival-Code":wrong}).status_code,401)
+                self.assertEqual(client.post("/festival/login",headers={"X-Festival-Code":otp}).status_code,429)
+                cur.execute("UPDATE festival_history_2027 SET occurred=now()-interval '6 minutes' WHERE kind='Invalid login code'")
+                self.assertEqual(client.post("/festival/login",headers={"X-Festival-Code":otp}).status_code,200)
                 cur.execute("UPDATE festival_dashboard_access_2027 SET expires=now()")
                 self.assertEqual(client.get("/festival/data").status_code,401)
         change("VOLUNTEER CLOSE")

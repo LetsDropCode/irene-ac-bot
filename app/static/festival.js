@@ -27,6 +27,7 @@ el('auth').onsubmit=async e=>{
   e.preventDefault(); el('error').textContent='';
   try{
     const res=await fetch('/festival/login',{method:'POST',headers:{'X-Festival':practice?'practice':'official','X-Festival-Code':el('code').value.trim()}});
+    if(res.status===429){el('error').textContent='Too many attempts. Wait five minutes, then request a new code.';return;}
     if(!res.ok) throw Error();
     el('code').value=''; await refresh();
   }catch{el('error').textContent='Unable to sign in. Request a fresh code from the bot.';}

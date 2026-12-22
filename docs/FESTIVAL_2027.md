@@ -110,7 +110,7 @@ sent automatically. Test with Test Alex before opening registration.
 ## Recruitment dashboard and search
 
 The GM and other committee members can open the [committee dashboard](https://web-production-5cec.up.railway.app/festival).
-Send VOLUNTEER WEB to the bot and enter the private code within five minutes.
+Send VOLUNTEER WEB to the bot and enter the five-digit code within five minutes. Keep any leading zeros. Five incorrect guesses while codes are active pause committee sign-in until the five-minute failure count drops below five.
 Requesting a new code invalidates the previous unused code. Sessions last four
 hours. Sign out after use. Do not forward the code or share contact details.
 
