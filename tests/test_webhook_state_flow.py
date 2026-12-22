@@ -312,9 +312,6 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
                 "get_walker_feeds_for_range",
                 "get_member_rankings",
                 "get_walker_feed",
-                "get_tt_status",
-                "get_pending_members",
-                "get_tonight_unprompted_checked_in_members",
                 "generate_tt_code",
                 "get_admin_dashboard",
                 "get_member_submission_history",
@@ -325,7 +322,6 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
                 "correct_runner_pb",
                 "correct_runner_time",
                 "correct_runner_time_on_date",
-                "send_admin_pending_actions",
                 "get_user_profile",
                 "opt_out_leaderboard",
                 "opt_in_leaderboard",
@@ -342,11 +338,11 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
                 "run_due_jobs",
                 "get_queue_health",
                 "get_failed_jobs",
-                "retry_failed_jobs",
                 "register_inbound_message",
                 "mark_inbound_message_processed",
             ]
             mocks = {}
+            stack.enter_context(patch("app.services.event_code_service.current_tt_code", return_value="1234"))
             for name in patch_names:
                 primary = webhook_module if hasattr(webhook_module, name) else admin_flow_module
                 mock = stack.enter_context(patch.object(primary, name))
@@ -926,9 +922,6 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
                 "get_walker_feeds_for_range",
                 "get_member_rankings",
                 "get_walker_feed",
-                "get_tt_status",
-                "get_pending_members",
-                "get_tonight_unprompted_checked_in_members",
                 "generate_tt_code",
                 "get_admin_dashboard",
                 "get_member_submission_history",
@@ -939,18 +932,17 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
                 "correct_runner_pb",
                 "correct_runner_time",
                 "correct_runner_time_on_date",
-                "send_admin_pending_actions",
                 "get_user_profile",
                 "opt_out_leaderboard",
                 "opt_in_leaderboard",
                 "run_due_jobs",
                 "get_queue_health",
                 "get_failed_jobs",
-                "retry_failed_jobs",
                 "register_inbound_message",
                 "mark_inbound_message_processed",
             ]
             mocks = {}
+            stack.enter_context(patch("app.services.event_code_service.current_tt_code", return_value="1234"))
             for name in patch_names:
                 primary = webhook_module if hasattr(webhook_module, name) else admin_flow_module
                 mock = stack.enter_context(patch.object(primary, name))
@@ -1058,12 +1050,13 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result, {"status": "admin_menu"})
-        dashboard = mocks["send_text"].call_args.args[1]
+        mocks["send_text"].assert_not_called()
+        mocks["generate_tt_code"].assert_not_called()
+        dashboard = mocks["send_admin_menu_list"].call_args.args[1]
         self.assertIn("Admin Dashboard", dashboard)
         self.assertIn("TT code:", dashboard)
-        self.assertIn("TT STATUS — browse events", dashboard)
         self.assertIn("Top pending: Asha Runner", dashboard)
-        mocks["send_admin_menu_list"].assert_called_once_with("27722135094")
+        mocks["send_admin_menu_list"].assert_called_once()
 
     async def test_admin_text_tt_code_uses_admin_code_intent(self):
         result, mocks, _ = await self.call_webhook(
@@ -1117,7 +1110,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(result, {"status": "admin_menu"})
         mocks["clear_profile_state"].assert_called_once_with(7)
-        mocks["send_admin_menu_list"].assert_called_once_with("27722135094")
+        mocks["send_admin_menu_list"].assert_called_once()
 
     async def test_admin_menu_button_clears_active_admin_edit_state(self):
         result, mocks, _ = await self.call_webhook(
@@ -1140,7 +1133,7 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(result, {"status": "admin_menu"})
         mocks["clear_profile_state"].assert_called_once_with(7)
-        mocks["send_admin_menu_list"].assert_called_once_with("27722135094")
+        mocks["send_admin_menu_list"].assert_called_once()
 
     async def test_admin_status_command_opens_event_navigation(self):
         with patch("app.flows.admin_workflow_flow.show_event") as show:
@@ -1209,17 +1202,17 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Failed Jobs", sent)
         self.assertIn("#7 whatsapp_send", sent)
 
-    async def test_admin_jobs_retry_requeues_failed_jobs(self):
+    @patch("app.flows.admin_bulk.snapshot", return_value=([(1, 2), (3, 4)], 2))
+    @patch("app.flows.admin_bulk.send_admin_workflow_buttons")
+    async def test_admin_jobs_retry_previews(self, send, snapshot):
         result, mocks, _ = await self.call_webhook(
             text_payload(sender="27722135094", body="jobs retry"),
             member_data=member(phone="27722135094"),
-            retry_failed_jobs=2,
         )
-
-        self.assertEqual(result, {"status": "jobs_retry", "retried": 2})
-        mocks["retry_failed_jobs"].assert_called_once_with()
-        sent = mocks["send_text"].call_args.args[1]
-        self.assertIn("Retried 2 failed job", sent)
+        self.assertEqual(result, {"status": "bulk_preview", "count": 2})
+        send.assert_called_once()
+        mocks["send_distance_buttons"].assert_not_called()
+        mocks["set_profile_state"].assert_called_once()
 
     async def test_admin_find_button_starts_member_search_state(self):
         result, mocks, _ = await self.call_webhook(
@@ -1276,15 +1269,17 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, {"status": "jobs_failed", "count": 0})
         mocks["get_failed_jobs"].assert_called_once_with()
 
-    async def test_admin_retry_failed_button_uses_existing_retry_handler(self):
+    @patch("app.flows.admin_bulk.snapshot", return_value=([(1, 2), (3, 4)], 2))
+    @patch("app.flows.admin_bulk.send_admin_workflow_buttons")
+    async def test_admin_retry_failed_button_previews(self, send, snapshot):
         result, mocks, _ = await self.call_webhook(
             button_payload(sender="27722135094", button_id="admin_jobs_retry", title="Retry failed"),
             member_data=member(phone="27722135094"),
-            retry_failed_jobs=2,
         )
-
-        self.assertEqual(result, {"status": "jobs_retry", "retried": 2})
-        mocks["retry_failed_jobs"].assert_called_once_with()
+        self.assertEqual(result, {"status": "bulk_preview", "count": 2})
+        send.assert_called_once()
+        mocks["send_distance_buttons"].assert_not_called()
+        mocks["set_profile_state"].assert_called_once()
 
     async def test_admin_leaderboards_button_opens_leaderboard_submenu(self):
         result, mocks, _ = await self.call_webhook(
@@ -1364,20 +1359,17 @@ class WebhookStateFlowTests(unittest.IsolatedAsyncioTestCase):
         mocks["clear_profile_state"].assert_not_called()
         self.assertIn("earliest date first", mocks["send_text"].call_args.args[1])
 
-    async def test_admin_recover_tonight_resends_prompts(self):
+    @patch("app.flows.admin_bulk.snapshot", return_value=([(1, 2), (3, 4)], 2))
+    @patch("app.flows.admin_bulk.send_admin_workflow_buttons")
+    async def test_admin_recover_tonight_previews(self, send, snapshot):
         result, mocks, _ = await self.call_webhook(
             text_payload(sender="27722135094", body="recover tonight"),
             member_data=member(phone="27722135094"),
-            get_tonight_unprompted_checked_in_members=[
-                {"phone": "2771", "participation_type": "RUNNER"},
-                {"phone": "2772", "participation_type": "WALKER"},
-            ],
         )
-
-        self.assertEqual(result, {"status": "recover_tonight", "count": 2})
-        mocks["send_distance_buttons"].assert_called_once_with("2771", "")
-        self.assertEqual(mocks["send_text"].call_args.args[0], "27722135094")
-        self.assertIn("Resent tonight", mocks["send_text"].call_args.args[1])
+        self.assertEqual(result, {"status": "bulk_preview", "count": 2})
+        send.assert_called_once()
+        mocks["send_distance_buttons"].assert_not_called()
+        mocks["set_profile_state"].assert_called_once()
 
     async def test_admin_pending_opens_member_selection(self):
         with patch("app.flows.admin_workflow_flow.show_pending", return_value=1) as show:

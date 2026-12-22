@@ -842,6 +842,43 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                 self.assertEqual(row["event_date"], date(2026, 10, 6))
                 self.assertEqual(row["time_text"], "Pyramid walk, 5.54km, 41:35")
 
+    def test_admin_overview_and_batch_confirmations(self):
+        admin, member = self._admin_entry_members()
+        sender = admin["phone"]
+        for i in range(12):
+            job_queue_service.enqueue_job("integration", {"index": i})
+        with cursor() as cur:
+            cur.execute("UPDATE job_queue SET status='FAILED'")
+            cur.execute("SELECT count(*) n FROM event_codes")
+            before = cur.fetchone()["n"]
+        with patch.object(config, "ADMIN_NUMBERS", {sender}), patch.object(
+            webhook, "ADMIN_NUMBERS", {sender}
+        ), patch.object(webhook, "send_admin_menu_list", return_value=True) as menu, patch.object(
+            webhook, "send_text"
+        ), patch("app.flows.admin_bulk.send_admin_workflow_buttons") as buttons:
+            def run(text=None, key=None):
+                return route_message(webhook, sender, text, {"id": key} if key else None)
+            self.assertEqual(run("ADMIN")["status"], "admin_menu")
+            menu.assert_called_once()
+            with cursor() as cur:
+                cur.execute("SELECT count(*) n FROM event_codes")
+                self.assertEqual(before, cur.fetchone()["n"])
+            self.assertEqual(run("JOBS RETRY")["count"], 10)
+            yes, no = buttons.call_args.args[2]
+            self.assertEqual(run(key=no[0])["status"], "bulk_cancelled")
+            self.assertEqual(run(key=yes[0])["status"], "bulk_stale")
+            run("JOBS RETRY")
+            with cursor() as cur:
+                cur.execute("UPDATE job_queue SET updated_at=now() WHERE id=(SELECT min(id) FROM job_queue)")
+            self.assertEqual(run(key=buttons.call_args.args[2][0][0])["status"], "bulk_stale")
+            run(key="admin_jobs_retry")
+            confirm = buttons.call_args.args[2][0][0]
+            self.assertEqual(run(key=confirm)["status"], "bulk_complete")
+            self.assertEqual(run(key=confirm)["status"], "bulk_stale")
+            with cursor() as cur:
+                cur.execute("SELECT count(*) n FROM job_queue WHERE status='FAILED'")
+                self.assertEqual(cur.fetchone()["n"], 2)
+
     def test_manual_retry_reenters_claim_and_done_lifecycle(self):
         job_id = job_queue_service.enqueue_job("integration", {"kind": "retry"}, max_attempts=3)
         with cursor() as cur:

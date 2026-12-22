@@ -72,7 +72,6 @@ from app.whatsapp import (
     send_leaderboard_menu_list,
     send_admin_menu_list,
     send_admin_leaderboard_menu_list,
-    send_admin_pending_actions,
 )
 
 from app.services.season_service import (
@@ -111,8 +110,6 @@ from app.services.submission_service import (
     save_member_self_correction_workout,
     apply_member_self_correction,
     cancel_member_self_correction,
-    get_pending_members,
-    get_tonight_unprompted_checked_in_members,
     verify_tt_code,
     save_distance,
     save_time,
@@ -135,7 +132,6 @@ from app.services.idempotency_service import (
 from app.services.job_queue_service import (
     get_failed_jobs,
     get_queue_health,
-    retry_failed_jobs,
     run_due_jobs,
     run_reply_jobs,
 )
@@ -147,7 +143,7 @@ from app.services.leaderboard_service import get_walker_feed
 from app.services.leaderboard_formatter import format_overall_leaderboard
 from app.services.leaderboard_formatter import format_member_rankings
 from app.services.leaderboard_formatter import format_full_leaderboard
-from app.services.tt_status_service import get_tt_status, format_event_summary
+from app.services.tt_status_service import format_event_summary
 from app.services.admin_service import get_admin_dashboard
 from app.services.openai_service import CoachingContext, coach_for_result
 from app.services.profile_service import get_user_profile
@@ -241,36 +237,23 @@ def send_leaderboards_menu(sender: str):
         )
 
 
-def send_admin_tools_menu(sender: str):
-    if not send_admin_menu_list(sender):
-        send_text(
-            sender,
-            (
-                "🔐 *Admin tools*\n\n"
-                "Reply with:\n"
-                "TT CODE\n"
-                "TT STATUS\n"
-                "PENDING\n"
-                "CORRECT <member id or phone> <4|6|8> <time>\n"
-                "RECOVER TONIGHT\n"
-                "TONIGHT LEADERBOARD\n"
-                "OVERALL PBs\n\n"
-                "Type MENU to go back."
-            ),
-        )
-
-
 def _format_admin_dashboard(data: dict, code: str) -> str:
-    return f"📋 *Admin Dashboard*\n\nTT code: *{code}*\n" + format_event_summary(data)
+    body = f"📋 *Admin Dashboard*\n\nTT code: *{code}*\n" + format_event_summary(data)
+    return body if len(body) <= 1024 else body[:990] + "…\nPENDING for all results."
 
 
 def send_admin_dashboard(sender: str):
     from app.services.tt_status_service import latest_tt_date
     from app.services.engagement_service import SA_TZ
     from datetime import datetime
-    code = generate_tt_code("TT") if latest_tt_date() == datetime.now(SA_TZ).date() else "Use TT CODE on event day"
-    data = get_admin_dashboard()
-    send_text(sender, _format_admin_dashboard(data, code) + "\nTT STATUS — browse events · CHANGES — recent corrections")
+    from app.services.event_code_service import current_tt_code
+    code = "Use TT CODE on event day"
+    if latest_tt_date() == datetime.now(SA_TZ).date():
+        code = current_tt_code() or "Select Latest TT → TT code to create"
+    body = _format_admin_dashboard(get_admin_dashboard(), code)
+    if not send_admin_menu_list(sender, body):
+        send_text(sender, body + "\n\nTT STATUS · TT CODE · PENDING · FIND · ADD TT · CORRECT"
+                  "\nCHANGES · ADMIN LEADERBOARDS · FESTIVE ADMIN · SYSTEM · MENU")
 
 
 def send_admin_code(sender: str):
@@ -291,14 +274,14 @@ def _format_queue_status(queue: dict) -> str:
 
 
 def send_jobs_status(sender: str):
-    send_text(sender, _format_queue_status(get_queue_health()))
+    send_text(sender, _format_queue_status(get_queue_health()) + "\nSYSTEM · ADMIN")
 
 
 def send_failed_jobs(sender: str):
     rows = get_failed_jobs()
 
     if not rows:
-        send_text(sender, "✅ No failed jobs.\n\nType JOBS STATUS for queue health.")
+        send_text(sender, "✅ No failed jobs.\n\nJOBS STATUS · SYSTEM · ADMIN")
         return 0
 
     lines = ["⚠️ *Failed Jobs*"]
@@ -311,7 +294,7 @@ def send_failed_jobs(sender: str):
             f"({row['attempts']}/{row['max_attempts']}) - {error}"
         )
 
-    lines.extend(["", "Type JOBS RETRY to retry failed jobs."])
+    lines.extend(["", "JOBS RETRY previews the oldest 10. SYSTEM · ADMIN"])
     send_text(sender, "\n".join(lines))
     return len(rows)
 
@@ -327,77 +310,6 @@ def run_jobs_from_admin(sender: str):
         ),
     )
     return processed
-
-
-def retry_jobs_from_admin(sender: str):
-    retried = retry_failed_jobs()
-    send_text(
-        sender,
-        (
-            f"🔁 Retried {retried} failed job(s).\n\n"
-            "Type JOBS RUN to process them now, or JOBS STATUS to check the queue."
-        ),
-    )
-    return retried
-
-
-def send_pending_members(sender: str):
-    rows = get_pending_members()
-
-    if not rows:
-        send_admin_pending_actions(
-            sender,
-            "✅ No pending submissions.\n\nChoose a next step:",
-        )
-        return 0
-
-    msg = "⏳ *Pending Submissions*\n\n"
-
-    for r in rows:
-        msg += f"{r['first_name']} {r['last_name']} ({r['phone']})\n"
-
-    msg += "\nChoose a next step:"
-    if not send_admin_pending_actions(sender, msg):
-        send_text(sender, f"{msg}\n\nType RECOVER TONIGHT to resend prompts, or ADMIN for tools.")
-    return len(rows)
-
-
-def recover_tonight(sender: str):
-    rows = get_tonight_unprompted_checked_in_members()
-
-    if not rows:
-        send_text(sender, "✅ No checked-in users need a prompt resend.\n\nType ADMIN for tools.")
-        return 0
-
-    counts = {"WALKER": 0, "BOTH": 0, "RUNNER": 0}
-    for row in rows:
-        ptype = row.get("participation_type") or "RUNNER"
-        if "submission_id" in row:
-            prompt_for_pending_submission(
-                row["phone"],
-                {
-                    "id": row.get("member_id"),
-                    "participation_type": ptype,
-                    "profile_state": row.get("profile_state"),
-                },
-                row,
-            )
-        else:
-            # Compatibility with older recovery records and test doubles.
-            send_submission_prompt(row["phone"], ptype)
-        counts[ptype if ptype in counts else "RUNNER"] += 1
-
-    send_text(
-        sender,
-        (
-            "✅ Resent tonight’s submission prompts.\n\n"
-            f"🏃 Distance: {counts['RUNNER']}\n"
-            f"🚶 Workout: {counts['WALKER']}\n"
-            f"🔄 Both choice: {counts['BOTH']}\n\n"
-            "Type ADMIN for tools."
-        ),
-    )
-    return len(rows)
 
 
 def send_user_profile(sender: str, member: dict):

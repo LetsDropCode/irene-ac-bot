@@ -280,94 +280,29 @@ def send_main_menu_list(to: str, admin: bool = False, member: dict | None = None
 # ─────────────────────────────────────────────
 # ADMIN MENU LIST
 # ─────────────────────────────────────────────
-def send_admin_menu_list(to: str) -> bool:
-    payload = {
-        "messaging_product": "whatsapp",
-        "to": to,
-        "type": "interactive",
-        "interactive": {
-            "type": "list",
-            "header": {"type": "text", "text": f"🌳 {SHORT_BRAND_NAME} admin"},
-            "body": {"text": "Keep Tuesday night running smoothly."},
-            "footer": {"text": WHATSAPP_FOOTER},
-            "action": {
-                "button": "Open tools",
-                "sections": [
-                    {
-                        "title": "Tonight",
-                        "rows": [
-                            {
-                                "id": "admin_tt_code",
-                                "title": "TT code",
-                                "description": "Generate tonight's TT code.",
-                            },
-                            {
-                                "id": "admin_tt_status",
-                                "title": "Latest TT",
-                                "description": "Browse events, results and outstanding entries.",
-                            },
-                            {
-                                "id": "admin_pending",
-                                "title": "Pending",
-                                "description": "Checked-in members still pending.",
-                            },
-                            {
-                                "id": "admin_recent_changes",
-                                "title": "Recent changes",
-                                "description": "Who changed a result, with guarded undo.",
-                            },
-                        ],
-                    },
-                    {
-                        "title": "Members",
-                        "rows": [
-                            {
-                                "id": "admin_find",
-                                "title": "Find member",
-                                "description": "History, corrections or add a missed TT.",
-                            },
-                            {
-                                "id": "admin_correct",
-                                "title": "Correct result",
-                                "description": "Find a member and correct a result.",
-                            },
-                        ],
-                    },
-                    {
-                        "title": "System",
-                        "rows": [
-                            {
-                                "id": "admin_jobs_status",
-                                "title": "Queue status",
-                                "description": "See pending, running and failed jobs.",
-                            },
-                            {
-                                "id": "admin_jobs_failed",
-                                "title": "Failed jobs",
-                                "description": "Review jobs that need attention.",
-                            },
-                            {
-                                "id": "admin_jobs_retry",
-                                "title": "Retry failed",
-                                "description": "Retry all failed jobs.",
-                            },
-                        ],
-                    },
-                    {
-                        "title": "Leaderboards",
-                        "rows": [
-                            {
-                                "id": "admin_leaderboards",
-                                "title": "Leaderboard views",
-                                "description": "Tonight's results and overall PBs.",
-                            },
-                        ],
-                    },
-                ],
-            },
-        },
-    }
-    return _send(payload)
+def send_admin_menu_list(to: str, body="🔐 *Irene AC Admin*") -> bool:
+    return send_admin_workflow_list(to, body, [
+        ("admin_tt_status", "Latest TT", "Event summary, TT code and previous dates"),
+        ("admin_pending", "Pending results", "Review outstanding results and resume prompts"),
+        ("admin_find", "Find member", "Search by name or phone"),
+        ("admin_add_tt", "Add missed TT", "Choose a member and event date"),
+        ("admin_correct", "Correct result", "Review history before editing"),
+        ("admin_recent_changes", "Recent changes", "Review or undo corrections"),
+        ("admin_leaderboards", "Leaderboards", "Tonight, personal bests or date range"),
+        ("admin_festive", "Festive admin", "Manage festive runs"),
+        ("admin_system", "System", "Queue health, failed jobs and recovery"),
+        ("back_menu", "Member menu", "Return to member tools"),
+    ], "Admin tools")
+
+
+def send_admin_system_list(to):
+    return send_admin_workflow_list(to, "⚙️ *System*\nReview the queue or preview a recovery action.", [
+        ("admin_jobs_status", "Queue status", "Pending, running and failed jobs"),
+        ("admin_jobs_failed", "Failed jobs", "Inspect recent failures"),
+        ("admin_jobs_retry", "Retry failed", "Preview up to 10 oldest failures"),
+        ("admin_recover_tonight", "Recover tonight", "Preview eligible TT reminders"),
+        ("admin_menu", "Admin home", "Return to overview"),
+    ], "System tools")
 
 
 def send_admin_leaderboard_menu_list(to: str) -> bool:
@@ -401,6 +336,7 @@ def send_admin_leaderboard_menu_list(to: str) -> bool:
                             "title": "Date range",
                             "description": "Pull past Tuesday leaderboards.",
                         },
+                        {"id": "admin_menu", "title": "Admin home"},
                     ],
                 }],
             },
@@ -495,7 +431,7 @@ def send_admin_date_calendar(to: str, member_name: str, flow_token: str) -> bool
         "messaging_product": "whatsapp", "to": to, "type": "interactive",
         "interactive": {
             "type": "flow",
-            "body": {"text": f"*Add missed TT: {member_name}*\n\nOpen the calendar to choose the TT date. Type CANCEL anytime."},
+            "body": {"text": f"*Add missed TT: {member_name}*\n\nChoose today or a past date in the calendar, or type DD/MM/YYYY or YYYY-MM-DD.\nCANCEL stops entry. ADMIN returns home."},
             "action": {
                 "name": "flow",
                 "parameters": {
@@ -860,10 +796,10 @@ def send_admin_workflow_buttons(to, body, buttons):
                                   for key, label in buttons]}}})
 
 
-def send_admin_workflow_list(to, body, rows):
+def send_admin_workflow_list(to, body, rows, label="Choose"):
     return _send({"messaging_product": "whatsapp", "to": to, "type": "interactive",
                   "interactive": {"type": "list", "body": {"text": body}, "action": {
-                      "button": "Choose", "sections": [{"title": "Admin options", "rows": [
+                      "button": label, "sections": [{"title": "Admin options", "rows": [
                           {"id": key, "title": title, "description": description}
                           for key, title, description in rows]}]}}})
 

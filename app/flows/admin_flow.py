@@ -89,7 +89,7 @@ def _format_member_center(row: dict) -> str:
         f"Checked in today: {checked_in}\n"
         f"Today: {status} · {result}\n"
         f"Hidden from leaderboard: {hidden}\n\n"
-        "Send CHANGES for this member’s corrections, or choose an action below."
+        "Send CHANGES for this member’s corrections, or PENDING to return to outstanding results. ADMIN returns home."
     )
 
 
@@ -157,7 +157,7 @@ def _format_submission_history(rows, identifier: str) -> str:
         status = row.get("status") or "UNKNOWN"
         msg += f"{index}. {date_text}: {result} ({status})\n"
 
-    msg += "\nReply with a number to select a submission to edit."
+    msg += "\nReply with a number to select a submission to edit. CANCEL stops editing. ADMIN returns home."
     return msg.strip()
 
 
@@ -200,7 +200,7 @@ def _format_selected_submission(row: dict) -> str:
         f"Date: {date_text}\n"
         f"Distance: {distance}km\n"
         f"Time: {time_text}\n\n"
-        "Reply TIME, DISTANCE, or BOTH. Reply CANCEL to stop."
+        "Reply TIME, DISTANCE, or BOTH. BACK for history. CANCEL to stop."
     )
 
 
@@ -221,7 +221,7 @@ def _format_pending_correction(row: dict, distance: str, time_text: str) -> str:
         f"Date: {date_text}\n"
         f"Change: {old_value}\n"
         f"To: {new_value}\n\n"
-        "Save this change?"
+        "Save this change? BACK returns to history."
     )
 
 
@@ -250,7 +250,7 @@ def _format_typed_correction_confirmation(scope: str, identifier: str, event_dat
         f"{scope_text}\n"
         f"Member: {identifier}{date_line}\n"
         f"New value: {distance}km — {time_text}\n\n"
-        "Save this change?"
+        "Save this change? CANCEL stops editing."
     )
 
 
@@ -328,7 +328,7 @@ def handle_admin_edit_state(sender: str, admin_member: dict, raw_text: str, text
 
     if text in {"CANCEL", "CANCEL EDIT"}:
         clear_profile_state(admin_member["id"])
-        send_text(sender, "Edit cancelled.")
+        send_text(sender, "Edit cancelled. Type ADMIN for tools.")
         return {"status": "admin_edit_cancelled"}
 
     parts = _admin_state_parts(state)
@@ -450,6 +450,20 @@ def handle_admin_edit_state(sender: str, admin_member: dict, raw_text: str, text
         set_profile_state(admin_member["id"], f"ADMIN_SELECTED|{submission_id}")
         _send_admin_edit_field_options(sender, selected)
         return {"status": "admin_history_selected", "submission_id": submission_id}
+
+    if text == "BACK" and state_name in {
+        "ADMIN_SELECTED", "ADMIN_EDIT_TIME", "ADMIN_EDIT_DISTANCE", "ADMIN_EDIT_BOTH",
+        "ADMIN_CONFIRM_TIME", "ADMIN_CONFIRM",
+    }:
+        row = get_submission_for_admin(int(parts[1]))
+        if row:
+            identifier = str(row["member_id"])
+            set_profile_state(admin_member["id"], f"ADMIN_HISTORY|{identifier}")
+            send_submission_history(sender, identifier)
+            return {"status": "admin_back_history"}
+        clear_profile_state(admin_member["id"])
+        send_text(sender, "Result no longer available. Type ADMIN for tools.")
+        return {"status": "admin_selected_missing"}
 
     if state_name == "ADMIN_SELECTED":
         submission_id = int(parts[1])

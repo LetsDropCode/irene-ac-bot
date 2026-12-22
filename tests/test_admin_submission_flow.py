@@ -88,6 +88,17 @@ class AdminSubmissionFlowTests(unittest.TestCase):
         self.assertEqual(repeat["status"], "admin_add_stale_calendar")
         self.save.assert_not_called()
 
+    def test_manual_date_with_published_calendar_and_cancel(self):
+        self.calendar.return_value = True
+        for value in ("06/10/2026", "2026-10-06"):
+            self.admin["profile_state"] = "ADMIN_MEMBER|42"
+            self.send(button="admin_add_tt")
+            self.assertEqual(self.send(value)["status"], "admin_add_mode")
+            _, body, buttons = self.buttons.call_args.args
+            self.assertIn("2026-10-06", body)
+            self.assertEqual(self.send(button=buttons[-1][0])["status"], "admin_add_cancelled")
+            self.save.assert_not_called()
+
     def test_calendar_rejects_future_missing_and_invalid_dates(self):
         self.admin["profile_state"] = "ADMIN_MEMBER|42"
         self.send(button="admin_add_tt")

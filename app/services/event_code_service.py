@@ -2,9 +2,17 @@
 import random
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from app.db import get_db
+from app.db import get_db, get_cursor
 
 SA_TZ = ZoneInfo("Africa/Johannesburg")
+
+
+def current_tt_code():
+    with get_cursor(commit=False) as cur:
+        cur.execute("SELECT code FROM event_codes WHERE event = 'TT' AND event_date = %s",
+                    (datetime.now(SA_TZ).date(),))
+        row = cur.fetchone()
+        return row["code"] if row else None
 
 
 def generate_tt_code(event: str = "TT") -> str:

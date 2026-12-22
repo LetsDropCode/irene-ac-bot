@@ -41,6 +41,8 @@ class WhatsAppMenuTests(unittest.TestCase):
         payload = send.call_args.args[0]
         self.assertEqual(payload["interactive"]["type"], "flow")
         params = payload["interactive"]["action"]["parameters"]
+        for option in ("DD/MM/YYYY", "YYYY-MM-DD", "CANCEL", "ADMIN"):
+            self.assertIn(option, payload["interactive"]["body"]["text"])
         self.assertEqual(params["flow_id"], "12345")
         self.assertEqual(params["flow_token"], "session-token")
         self.assertEqual(params["flow_action_payload"], {
@@ -189,7 +191,7 @@ class WhatsAppMenuTests(unittest.TestCase):
 
     def test_admin_lists_fit_cloud_api_and_route_every_row(self):
         from app.flows.help_flow import resolve_interactive_action
-        for render in (whatsapp.send_admin_menu_list, whatsapp.send_admin_leaderboard_menu_list):
+        for render in (whatsapp.send_admin_menu_list, whatsapp.send_admin_system_list, whatsapp.send_admin_leaderboard_menu_list):
             with self.subTest(view=render.__name__), patch.object(whatsapp, "_send") as send:
                 render("270001")
                 action = send.call_args.args[0]["interactive"]["action"]
@@ -221,21 +223,11 @@ class WhatsAppMenuTests(unittest.TestCase):
             for row in section["rows"]
         ]
 
-        self.assertIn("admin_tt_code", row_ids)
-        self.assertIn("admin_tt_status", row_ids)
-        self.assertIn("admin_pending", row_ids)
-        self.assertIn("admin_recent_changes", row_ids)
-        self.assertIn("admin_find", row_ids)
-        self.assertIn("admin_correct", row_ids)
-        self.assertIn("admin_jobs_status", row_ids)
-        self.assertIn("admin_jobs_failed", row_ids)
-        self.assertIn("admin_jobs_retry", row_ids)
-        self.assertIn("admin_leaderboards", row_ids)
-        self.assertEqual(len(row_ids), 10)
-        self.assertEqual(
-            [section["title"] for section in sections],
-            ["Tonight", "Members", "System", "Leaderboards"],
-        )
+        self.assertEqual(row_ids, [
+            "admin_tt_status", "admin_pending", "admin_find", "admin_add_tt",
+            "admin_correct", "admin_recent_changes", "admin_leaderboards",
+            "admin_festive", "admin_system", "back_menu",
+        ])
 
     def test_admin_leaderboard_submenu_includes_date_range_view(self):
         with patch.object(whatsapp, "_send", return_value=True) as send:
@@ -249,6 +241,7 @@ class WhatsAppMenuTests(unittest.TestCase):
                 "admin_tonight_leaderboard",
                 "admin_overall_leaderboard",
                 "admin_date_range_leaderboard",
+                "admin_menu",
             ],
         )
 

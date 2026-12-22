@@ -15,6 +15,8 @@ def _name(row):
 
 def _buttons(sender, body, buttons):
     if not send_admin_workflow_buttons(sender, body, buttons):
+        commands = {"admin_tt_code": "TT CODE", "admin_menu": "ADMIN"}
+        buttons = [(commands.get(key, key), label) for key, label in buttons]
         send_text(sender, body + "\n\n" + "\n".join(f"{label}: {key}" for key, label in buttons))
 
 
@@ -27,7 +29,11 @@ def show_event(sender, event_date=None):
     if day < latest_tt_date():
         buttons.append((f"adm_event:{day + timedelta(days=7)}", "Next TT"))
     buttons.append((f"adm_pending:{day}:1", "Outstanding results"))
-    _buttons(sender, "📋 *TT event summary*\n\n" + format_event_summary(get_event_summary(day)), buttons)
+    if day == datetime.now(SA_TZ).date():
+        buttons.append(("admin_tt_code", "TT code"))
+    elif len(buttons) < 3:
+        buttons.append(("admin_menu", "Admin home"))
+    _buttons(sender, "📋 *TT event summary*\n\n" + format_event_summary(get_event_summary(day)) + "\nADMIN for home", buttons)
 
 
 def show_pending(sender, day=None, page=1):
@@ -44,8 +50,10 @@ def show_pending(sender, day=None, page=1):
         options.append((f"adm_pending:{day}:{page+1}", "Next page", "More outstanding members"))
     options.append((f"adm_event:{day}", "Event summary", "Back to this TT"))
     body = f"⏳ *Outstanding results — {day:%d %B %Y}*\nSelect a member to see the unfinished step and follow-up options."
+    if len(options) < 10:
+        options.append(("admin_menu", "Admin home", "Return to overview"))
     if not send_admin_workflow_list(sender, body, options):
-        send_text(sender, body + "\n\n" + "\n".join(f"{title}: {key}" for key, title, _ in options))
+        send_text(sender, body + "\n\n" + "\n".join(f"{title}: {'ADMIN' if key == 'admin_menu' else key}" for key, title, _ in options))
     return len(rows)
 
 
@@ -67,6 +75,8 @@ def show_person(sender, day, member_id):
     elif reason:
         body += "\n\n" + reason
     buttons.append((f"adm_pending:{day}:1", "Back to list"))
+    if len(buttons) < 3:
+        buttons.append(("admin_menu", "Admin home"))
     _buttons(sender, body, buttons)
 
 
@@ -82,8 +92,10 @@ def show_changes(sender, member_id=None, page=1):
         options.append((f"adm_changes:{member_id or 0}:{page-1}", "Previous page", "Newer changes"))
     if more:
         options.append((f"adm_changes:{member_id or 0}:{page+1}", "Next page", "Older changes"))
+    if len(options) < 10:
+        options.append(("admin_menu", "Admin home", "Return to overview"))
     if not send_admin_workflow_list(sender, body, options):
-        send_text(sender, body + "\n\n" + "\n".join(f"{title}: {key}" for key, title, _ in options))
+        send_text(sender, body + "\n\n" + "\n".join(f"{title}: {'ADMIN' if key == 'admin_menu' else key}" for key, title, _ in options))
 
 
 def _value(distance, time_text):
@@ -111,6 +123,8 @@ def show_change(sender, change_id):
     else:
         body += "\n\nUndo unavailable for older records, later edits or an undo entry."
     buttons.append((f"adm_changes:{r['member_id']}:1", "Member changes"))
+    if len(buttons) < 3:
+        buttons.append(("admin_menu", "Admin home"))
     _buttons(sender, body, buttons)
 
 

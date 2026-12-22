@@ -78,7 +78,7 @@ def handle_admin_submission(sender, admin, raw_text, button, authorized):
         text = value if isinstance(value, str) else ""
     if command in {"CANCEL", "CANCEL EDIT"} or button_id == f"admin_add_cancel:{draft['token']}":
         clear_profile_state(admin["id"])
-        send_text(sender, "Missed TT entry cancelled. No result was changed.")
+        send_text(sender, "Missed TT entry cancelled. No result was changed. Type ADMIN for tools.")
         return {"status": "admin_add_cancelled"}
     if button_id and button_id not in {
         "admin_add_run", "admin_add_workout", "admin_add_calendar", f"admin_add_confirm:{draft['token']}"
@@ -114,8 +114,11 @@ def handle_admin_submission(sender, admin, raw_text, button, authorized):
             return {"status": "admin_add_bad_date"}
         draft.update(date=value, step="mode")
         _store(admin, draft)
-        send_admin_submission_buttons(sender, "Choose the result type for this TT date.",
-                                      [("admin_add_run", "Run"), ("admin_add_workout", "Workout")])
+        send_admin_submission_buttons(
+            sender, f"{draft['name']} · {value}\nChoose the result type or cancel. Nothing saved yet.",
+            [("admin_add_run", "Run"), ("admin_add_workout", "Workout"),
+             (f"admin_add_cancel:{draft['token']}", "Cancel")],
+        )
         return {"status": "admin_add_mode"}
     if step == "mode":
         choice = button_id or command

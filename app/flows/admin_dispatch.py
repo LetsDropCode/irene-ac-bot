@@ -11,6 +11,26 @@ def handle_admin_message(actions: ModuleType, sender: str, text: str | None, raw
         return handle_admin_submission(sender, None, raw_text, button, False)
     if admin_sender:
         admin_member = actions.get_member(sender)
+        if menu_action in {"ADMIN_SYSTEM", "ADMIN_FESTIVE", "ADMIN_TT_CODE"}:
+            actions.clear_admin_edit_state_if_needed(admin_member)
+            if menu_action == "ADMIN_SYSTEM":
+                from app.whatsapp import send_admin_system_list
+                if not send_admin_system_list(sender):
+                    actions.send_text(sender, "JOBS STATUS · JOBS FAILED · JOBS RETRY · RECOVER TONIGHT · ADMIN")
+                return {"status": "admin_system"}
+            if menu_action == "ADMIN_FESTIVE":
+                from app.flows.festive_flow import handle
+                result = handle(actions, sender, "FESTIVE ADMIN", None)
+                if result is None:
+                    actions.send_text(sender, "Festive runs are unavailable. Type ADMIN for tools.")
+                    return {"status": "festive_unavailable"}
+                return result
+            actions.send_admin_code(sender)
+            return {"status": "admin_code"}
+        from app.flows.admin_bulk import handle_bulk
+        bulk = handle_bulk(actions, sender, admin_member, text, button, menu_action)
+        if bulk is not None:
+            return bulk
         result = handle_admin_workflow(actions, sender, text, button, menu_action, admin_member)
         if result is not None:
             return result
@@ -63,7 +83,6 @@ def handle_admin_message(actions: ModuleType, sender: str, text: str | None, raw
         if menu_action == "ADMIN_MENU":
             actions.clear_admin_edit_state_if_needed(admin_member)
             actions.send_admin_dashboard(sender)
-            actions.send_admin_tools_menu(sender)
             return {"status": "admin_menu"}
 
         state_result = actions.handle_admin_edit_state(
@@ -113,14 +132,6 @@ def handle_admin_message(actions: ModuleType, sender: str, text: str | None, raw
             )
             return {"status": "admin_leaderboard_range_prompt"}
 
-        if menu_action == "ADMIN_TT_CODE":
-            actions.send_admin_code(sender)
-            return {"status": "admin_code"}
-
-        if menu_action == "ADMIN_TT_STATUS":
-            actions.send_text(sender, f"{actions.get_tt_status()}\n\nType ADMIN for tools.")
-            return {"status": "status"}
-
         if menu_action == "ADMIN_JOBS_STATUS":
             actions.send_jobs_status(sender)
             return {"status": "jobs_status"}
@@ -133,20 +144,7 @@ def handle_admin_message(actions: ModuleType, sender: str, text: str | None, raw
             count = actions.send_failed_jobs(sender)
             return {"status": "jobs_failed", "count": count}
 
-        if menu_action == "ADMIN_JOBS_RETRY":
-            retried = actions.retry_jobs_from_admin(sender)
-            return {"status": "jobs_retry", "retried": retried}
-
-        if menu_action == "ADMIN_PENDING":
-            count = actions.send_pending_members(sender)
-            return {"status": "pending_list" if count else "no_pending"}
-
         if menu_action == "ADMIN_CORRECT":
             return actions.start_admin_correct_flow(sender, admin_member)
-
-        if menu_action == "ADMIN_RECOVER_TONIGHT":
-            count = actions.recover_tonight(sender)
-            return {"status": "recover_tonight" if count else "recover_none", "count": count}
-
 
     return None

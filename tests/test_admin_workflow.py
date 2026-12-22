@@ -25,7 +25,8 @@ class AdminWorkflowTests(unittest.TestCase):
         ), patch.object(flow, "send_admin_workflow_buttons", return_value=True) as send:
             flow.show_event(ADMIN)
         buttons = send.call_args.args[2]
-        self.assertEqual(buttons, [("adm_event:2026-11-03", "Previous TT"), ("adm_pending:2026-11-10:1", "Outstanding results")])
+        self.assertIn(buttons[2][0], {"admin_menu", "admin_tt_code"})
+        self.assertEqual(buttons[:2], [("adm_event:2026-11-03", "Previous TT"), ("adm_pending:2026-11-10:1", "Outstanding results")])
 
     def test_stable_member_ids_and_pagination_fit_whatsapp_list(self):
         rows = [{"id": mid, "first_name": "Member", "last_name": str(mid)} for mid in range(20, 27)]

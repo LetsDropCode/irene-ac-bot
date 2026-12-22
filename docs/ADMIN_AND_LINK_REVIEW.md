@@ -29,3 +29,11 @@ Graph calls use app/graph_api.py (v27.0), including administration and provision
 No live admin writes, bulk retries, recovery sends, calendar publication or permission changes are part of this review.
 
 References: [Meta interactive messages](https://developers.facebook.com/docs/whatsapp/guides/interactive-messages) and [Flow version history](https://developers.facebook.com/documentation/business-messaging/whatsapp/flows/changelogs).
+
+## Implemented 22 December 2026
+
+ADMIN opens the read-only dashboard. Latest TT offers an explicit TT code action on event day. PENDING lists outstanding entries. Open member leads to History and Correct result. BACK returns from a selected correction to history. ADMIN exits admin drafts.
+
+System groups queue health, failed jobs, retry and recovery. JOBS RETRY previews the oldest ten failures at most. RECOVER TONIGHT uses the latest TT and the same consent, window, pending and duplicate checks as individual reminders. Confirmations last five minutes and are single-use. If eligibility changes, review a fresh preview. JOBS RUN remains the existing explicit worker command.
+
+Meta validated and published irene_admin_tt_calendar_v1 (1654628596196144). Configure WHATSAPP_ADMIN_DATE_FLOW_ID on the web service. To revert to manual dates, unset it and redeploy. ADD TT accepts DD/MM/YYYY or YYYY-MM-DD with or without the calendar. Choosing a date does not save a result. Check the member, event date and result before confirming. CANCEL abandons the draft.
