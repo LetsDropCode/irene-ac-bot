@@ -143,11 +143,11 @@ def respond(cur,practice,mid,oid,accept):
 
 
 def set_member_alerts(cur,mid,phone,enabled):
-    cur.execute("""UPDATE festival_volunteers_2027 SET alert_phone=%s WHERE member_id=%s
-                   AND confirmed IS NOT NULL RETURNING member_id""",(phone if enabled else None,mid))
+    cur.execute("""UPDATE festival_volunteers_2027 SET alert_phone=%s, thanks_phone=CASE WHEN %s THEN thanks_phone END WHERE member_id=%s
+                   AND confirmed IS NOT NULL RETURNING member_id""",(phone if enabled else None,enabled,mid))
     if not cur.fetchone():
         raise ValueError("Confirm a signup before choosing duty alerts.")
-    return "Duty alerts "+("enabled." if enabled else "disabled.")
+    return "Duty alerts enabled." if enabled else "Duty alerts and thank-you messages disabled."
 
 
 def handle(actions,sender,text,button):
@@ -155,7 +155,7 @@ def handle(actions,sender,text,button):
     cmd=text or ""
     decision=re.fullmatch(r"DUTY (ACCEPT|DECLINE) ([0-9]{1,18})",cmd)
     if not decision and not key.startswith("offer27:") and cmd not in {
-            "VOLUNTEER ALERTS ON","VOLUNTEER ALERTS OFF","FESTIVAL ALERTS ON","FESTIVAL ALERTS OFF"}:
+            "VOLUNTEER THANKS ON","VOLUNTEER THANKS OFF","VOLUNTEER ALERTS ON","VOLUNTEER ALERTS OFF","FESTIVAL ALERTS ON","FESTIVAL ALERTS OFF"}:
         return None
     try:
         with get_cursor() as cur:
@@ -171,6 +171,14 @@ def handle(actions,sender,text,button):
                 if match or decision:
                     action,oid=(match or decision).groups()
                     body=respond(cur,False,mid,int(oid),action.upper()=="ACCEPT")
+                elif cmd.startswith("VOLUNTEER THANKS "):
+                    enabled = cmd.endswith(" ON")
+                    cur.execute("""UPDATE festival_volunteers_2027 SET thanks_phone=%s
+                                   WHERE member_id=%s AND confirmed IS NOT NULL RETURNING member_id""",
+                                (sender if enabled else None,mid))
+                    if not cur.fetchone():
+                        raise ValueError("Confirm a signup before choosing thank-you messages.")
+                    body = "Post-race thank-you message " + ("enabled." if enabled else "disabled.")
                 elif cmd.startswith("VOLUNTEER ALERTS ") or key=="offer27:subscribe":
                     body=set_member_alerts(cur,mid,sender,key=="offer27:subscribe" or cmd.endswith(" ON"))
                 else:

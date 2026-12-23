@@ -40,7 +40,7 @@ el('logout').onclick=async()=>{
 };
 let tab='Home',filters={},busy=false,limit=60;
 const panel=el('panel'),detail=el('detail'),tools=el('tools'),content=el('content');
-const pages=['Home','Overview','Race day','Volunteers','Duties','Vacancies','Reports','History','Messages','Alerts','Settings'];
+const pages=['Home','Overview','Race day','Post-race','Volunteers','Duties','Vacancies','Reports','History','Messages','Alerts','Settings'];
 function button(text,fn,cls=''){
   const b=node('button',text,cls);b.type='button';b.onclick=fn;return b;
 }
@@ -214,6 +214,7 @@ function draw(reset=false){
   if(tab==='History')historyView(reset);
   if(tab==='Reports')reports(reset);
   if(tab==='Settings'){settingsView();setup();}
+  if(tab==='Post-race')postRace(reset);
   if(tab==='Race day')raceDay(reset);
   if(tab==='Messages')messagesView();
   if(tab==='Alerts')alertsView(reset);
@@ -364,21 +365,12 @@ function reports(reset){
 
   const b=box('Download reports');
   b.append(node('p','Fresh database snapshot. Reports include private contact information. Share only with authorised organisers.'));
-  const kinds={register:'Volunteer register',allocation:'Duty allocations',roster:'Individual shift roster',vacancies:'Outstanding vacancies',waiting:'Unassigned volunteers',attendance:'Race-day attendance and signature register',history:'Registration and assignment history'};
+  const kinds={postrace:'Post-race report',recognition:'Volunteer recognition',register:'Volunteer register',allocation:'Duty allocations',roster:'Individual shift roster',vacancies:'Outstanding vacancies',waiting:'Unassigned volunteers',attendance:'Race-day attendance and signature register',history:'Registration and assignment history'};
   for(const [kind,title] of Object.entries(kinds)){
     const s=select(state.shifts.map(t=>t.name+' · '+t.start),state.shifts.map(t=>t.id),filters.report);
     s.onchange=()=>{filters.report=s.value;};
     const r=line(node('b',title),kind==='roster'?s:node('span',''));
-    for(const fmt of ['xlsx','pdf'])r.append(button(fmt==='xlsx'?'Excel':'PDF',async()=>{
-      const mode=practice;
-      try{
-        const res=await fetch('/festival/export?'+new URLSearchParams({practice:mode,kind,fmt,shift:s.value}),{method:'POST',headers:{'X-Festival':mode?'practice':'official'}});
-        if(res.status===401)return login();
-        if(!res.ok)throw Error();
-        const a=node('a','');a.download='festival-'+(mode?'practice':'official')+'-'+kind+'.'+fmt;
-        a.href=URL.createObjectURL(await res.blob());a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
-      }catch{el('notice').textContent='Report unavailable. Check the selected shift and refresh.';}
-    }));
+    for(const fmt of ['xlsx','pdf'])r.append(button(fmt==='xlsx'?'Excel':'PDF',()=>downloadReport(kind,fmt,s.value)));
     b.append(r);
   }
 }
@@ -397,6 +389,7 @@ function home(){
   const quick=(title,subtitle,fn)=>{
     const b=button('',fn);b.append(node('strong',title),node('small',subtitle));shortcuts.append(b);
   };
+  quick('Post-race','Reports, certificates and thanks',()=>navigate('Post-race'));
   quick('Race day','Check in and manage no-shows',()=>navigate('Race day'));
   quick('Create a shift','Set a role, target and lead',()=>shiftForm());
   quick('Allocate duties',d.waiting+' people unassigned',()=>{navigate('Volunteers');filters.status='no';draw(true);});
@@ -514,7 +507,7 @@ function alertsView(reset){
   if(reset){
     control('response','All responses',['Pending','Accepted','Declined','Withdrawn','Changed','Availability removed'].map(k=>[k,k]));
     control('unread','All alerts',[['Unacknowledged','yes']]);
-    control('kind','All alert types',['Duty update','Reminder','Assignment','Removed','Declined','Withdrawn','Availability removed'].map(k=>[k,k]));
+    control('kind','All alert types',['Thank you','Duty update','Reminder','Assignment','Removed','Declined','Withdrawn','Availability removed'].map(k=>[k,k]));
   }
   const data=state.alerts.filter(a=>(!filters.unread||!a.seen)&&(!filters.kind||filters.kind===a.kind));
   const inbox=box('Notification log · '+data.length);
@@ -677,6 +670,78 @@ function raceDay(reset){
       }));
     }
     row.append(actions);b.append(row);
+  }
+  more(b,list.length);
+}
+
+async function downloadReport(kind,fmt,shift="",member=0){
+      const mode=practice;
+      try{
+        const res=await fetch('/festival/export?'+new URLSearchParams({practice:mode,kind,fmt,shift,member}),{method:'POST',headers:{'X-Festival':mode?'practice':'official'}});
+        if(res.status===401)return login();
+        if(!res.ok)throw Error();
+        const a=node('a','');a.download='festival-'+(mode?'practice':'official')+'-'+kind+(member?'-'+member:'')+'.'+fmt;
+        a.href=URL.createObjectURL(await res.blob());a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+      }catch{el('notice').textContent='Report unavailable. Check the selected shift and refresh.';}
+}
+
+function thankVolunteers(member=0){
+  openPanel('Volunteer thank-you');
+  const report=editing.postrace;
+  const list=report.recognition.filter(r=>r.thanks==='Ready'&&(!member||member===r.id));
+  if(!list.length){detail.append(node('p','No eligible volunteers.'));return;}
+  review({action:'thanks',member,recipients:list.map(r=>r.id)},
+    (practice?'Simulate':'Send by WhatsApp after Meta approval check')+' · '+list.length+' volunteer(s)\n\n'+
+    report.body+'\n\n'+list.map(r=>r.name+' #'+r.id).join(', ')+
+    '\n\nEach volunteer can receive one thank-you. No certificates are attached.');
+}
+
+function postRace(reset){
+  const d=state.postrace;
+  if(reset){
+    const q=input('search',filters.q||'');
+    q.placeholder='Name or #ID';q.setAttribute('aria-label','Find a contributor');
+    q.oninput=()=>{filters.q=q.value;limit=60;draw();};tools.append(q);
+    control('thanks','All thank-you statuses',[...new Set(d.recognition.map(r=>r.thanks))].map(t=>[t,t]));
+  }
+  const overview=box('Post-race report');
+  const grid=node('div','','grid');
+  grid.append(field(d.present+' / '+d.assigned,'Volunteers present / assigned or recorded'),
+    field(d.checkins,'Duty check-ins'),field(d.absent,'No-show records'),field(d.unknown,'Unmarked duties'));
+  overview.append(grid,node('p','Recorded duties include released positions. Each contributor counts once. Unmarked duties are still awaiting an attendance decision.'));
+  for(const fmt of ['xlsx','pdf'])overview.append(button('Report · '+(fmt==='xlsx'?'Excel':'PDF'),()=>downloadReport('postrace',fmt)));
+  const shifts=node('details','');
+  shifts.append(node('summary','Shift breakdown · '+d.shifts.length));
+  for(const s of d.shifts)shifts.append(line(field(s.name,s.required===null?'General duty':'Target '+s.required),
+    field(s.present+' present',s.absent+' no-shows · '+s.unknown+' unmarked')));
+  overview.append(shifts);
+  const thanks=box('Thank-you messages');
+  const count=d.recognition.filter(r=>r.thanks==='Ready').length;
+  const enabled=d.open&&state.notifications.notify_volunteers;
+  thanks.append(node('p',d.body),node('p',practice?'Practice only. Messages are simulated and certificates are marked as samples.':
+    'Official certificates and sends open on 23 March 2027 SAST. Volunteers opt in with VOLUNTEER THANKS ON. Sending requires Meta approval.'));
+  if(!state.notifications.notify_volunteers)thanks.append(node('p','Volunteer notifications are paused in Settings.'));
+  if(enabled&&count)thanks.append(button('Review all eligible · '+count,()=>thankVolunteers(),'primary'));
+  thanks.append(button('Message log',()=>navigate('Alerts')));
+  const q=(filters.q||'').trim().toLowerCase();
+  const list=d.recognition.filter(r=>(!filters.thanks||filters.thanks===r.thanks)&&
+    (!q||r.name.toLowerCase().includes(q)||String(r.id)===q.replace(/^#/,'')));
+  const b=box('Volunteer recognition · '+list.length);
+  for(const fmt of ['xlsx','pdf'])b.append(button('Full list · '+(fmt==='xlsx'?'Excel':'PDF'),()=>downloadReport('recognition',fmt)));
+  if(d.open&&d.recognition.some(r=>r.named))b.append(button('All named certificates · PDF',()=>downloadReport('certificates','pdf')));
+  if(!list.length)b.append(node('p','No matching check-ins. Review Race day or change the filters.'),button('Race day',()=>navigate('Race day')));
+  for(const r of list.slice(0,limit)){
+    const actions=node('div','','row');
+    if(d.open&&r.named)actions.append(button('Certificate',()=>downloadReport('certificates','pdf','',r.id)));
+    if(practice&&r.named&&['Ready','No opt-in'].includes(r.thanks)){
+      const target=r.thanks==='Ready'?'off':'on';
+      actions.append(button('Test opt-'+(target==='on'?'in':'out'),()=>{
+        openPanel('Practice only');
+        review({action:'testThanksConsent',member:r.id,target},r.name+' · Turn practice thank-you consent '+target);
+      }));
+    }
+    if(enabled&&r.thanks==='Ready')actions.append(button('Review thank-you',()=>thankVolunteers(r.id)));
+    b.append(line(field(r.name,r.distinction),node('span',r.duties.join(', ')),field(r.thanks,'Thank-you status'),actions));
   }
   more(b,list.length);
 }

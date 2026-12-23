@@ -8,7 +8,7 @@ from app.flows.festival_volunteers import process
 from app.migrations.versions import v20261222_festival_volunteers, v20261222_festival_duties
 from app.flows.festival_admin import screen, practice_screen
 from app.flows import festival_preview
-from app.migrations.versions import v20261222_festival_attendance, v20261222_festival_messages, v20261222_festival_history, v20261222_festival_responses
+from app.migrations.versions import v20261222_festival_thanks, v20261222_festival_attendance, v20261222_festival_messages, v20261222_festival_history, v20261222_festival_responses
 from app.migrations.versions import v20261222_festival_practice, v20261222_festival_plan, v20261222_festival_dashboard
 from unittest.mock import patch
 from app.flows.festival_window import manage
@@ -19,6 +19,7 @@ class FestivalSignup(unittest.TestCase):
     def test_signup(self):
         conn = psycopg2.connect(os.environ["INTEGRATION_DATABASE_URL"], cursor_factory=RealDictCursor)
         self.addCleanup(conn.close)
+        conn.set_client_encoding("UTF8")
         cur = conn.cursor()
         cur.execute("""CREATE SCHEMA festival_test; SET LOCAL search_path TO festival_test;
                        CREATE TABLE members(id int PRIMARY KEY, popia_acknowledged boolean,
@@ -33,6 +34,7 @@ class FestivalSignup(unittest.TestCase):
         v20261222_festival_responses.upgrade(cur)
         v20261222_festival_messages.upgrade(cur)
         v20261222_festival_attendance.upgrade(cur)
+        v20261222_festival_thanks.upgrade(cur)
         cur.execute("""CREATE TABLE job_queue(id serial PRIMARY KEY,job_type text,payload jsonb,
                      run_after timestamp,max_attempts integer,dedupe_key text unique)""")
 
@@ -318,12 +320,25 @@ class FestivalSignup(unittest.TestCase):
                 self.assertEqual(o["attendance"],"Expected")
                 attendance("in")
                 self.assertEqual(fetch()["offers"][0]["attendance"],"Checked in")
+                summary=fetch()["postrace"]
+                self.assertEqual((summary["present"],summary["checkins"],summary["absent"]),(1,1,1))
+                post(fetch(False),"testThanksConsent",409,member=1,target="on")
+                post(fetch(),"testThanksConsent",member=1,target="off")
+                post(fetch(),"thanks",409,recipients=[1])
+                post(fetch(),"testThanksConsent",member=1,target="on")
+                post(fetch(),"thanks",409,recipients=[1,2])
+                post(fetch(),"thanks",member=1,recipients=[1])
+                post(fetch(),"thanks",409,recipients=[1])
+                self.assertEqual(fetch()["postrace"]["recognition"][0]["thanks"],"Simulated")
+                self.assertEqual(fetch(False)["postrace"]["recognition"],[])
+                cur.execute("SELECT count(*) AS n FROM job_queue")
+                self.assertEqual(cur.fetchone()["n"],0)
                 post(declined,"seen",member=declined["alerts"][0]["id"])
                 post(fetch(),"notifications",fields=["off","on"])
                 self.assertFalse(fetch()["notifications"]["notify_volunteers"])
                 self.assertTrue(fetch(False)["notifications"]["notify_volunteers"])
                 for kind in TITLES:
-                    for fmt in ("xlsx","pdf"):
+                    for fmt in (("pdf",) if kind=="certificates" else ("xlsx","pdf")):
                         res=client.post("/festival/export",params=dict(practice=True,kind=kind,fmt=fmt,shift="@3"),
                                         headers={"X-Festival":"practice"})
                         self.assertEqual(res.status_code,200,(kind,fmt,res.content[:200]))
@@ -404,6 +419,21 @@ class FestivalSignup(unittest.TestCase):
                     self.assertEqual(fetch(False)["alerts"][0]["status"],"Suppressed")
                     worker.deliver(declined["alerts"][0]["id"])
                     outbound.assert_not_called()
+                from app.flows import festival_postrace as pr
+                cur.execute("UPDATE festival_offers_2027 SET attendance='Checked in' WHERE NOT practice AND volunteer=2 AND status='Pending'")
+                post(fetch(False),"thanks",409,recipients=[2])
+                with patch.object(replies,"get_cursor",side_effect=lambda:nullcontext(cur)), patch.object(pr,"can_send",return_value=True), patch.object(pr,"verify_template") as verify, patch.object(worker,"get_cursor",side_effect=lambda *args:nullcontext(cur)), patch.object(worker.requests,"post") as outbound:
+                    post(fetch(False),"thanks",409,recipients=[2])
+                    replies.handle(actions,editor,"VOLUNTEER THANKS ON",None)
+                    post(fetch(False),"thanks",recipients=[2])
+                    verify.assert_called_once()
+                    thank=fetch(False)["alerts"][0]
+                    self.assertEqual(thank["kind"],"Thank you")
+                    self.assertEqual(worker.eligible(cur,dict(thank,practice=False)),editor)
+                    replies.handle(actions,editor,"VOLUNTEER ALERTS OFF",None)
+                    worker.deliver(thank["id"])
+                    outbound.assert_not_called()
+                    self.assertEqual(fetch(False)["alerts"][0]["status"],"Suppressed")
                 post(own,"withdraw",member=2,version=next(p["revision"] for p in own["people"] if p["id"]==2))
                 self.assertIn("No confirmed",send("MY VOLUNTEER",mid=2)[0])
                 livealert=fetch(False)["alerts"][0]

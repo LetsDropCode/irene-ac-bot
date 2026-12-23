@@ -74,7 +74,7 @@ def process(cur, mid, text, button):
             status += f"\n{slot} · {o['status']}"
             if o["status"]=="Pending":
                 status += f"\nDUTY ACCEPT {o['id']} or DUTY DECLINE {o['id']}"
-        return status + "\nVOLUNTEER ALERTS ON or VOLUNTEER ALERTS OFF for WhatsApp updates.", []
+        return status + "\nVOLUNTEER ALERTS ON or VOLUNTEER ALERTS OFF for WhatsApp updates.\nVOLUNTEER THANKS ON or VOLUNTEER THANKS OFF for one post-race thank-you message.", []
     active, notice, _ = festival_window.read(cur)
     decision = key.startswith(("festival27:yes:", "festival27:no:")) or text.startswith(("VOLUNTEER YES ", "VOLUNTEER NO "))
     if not active and text != "VOLUNTEER WITHDRAW" and not (decision and (row.get("draft") or {}).get("withdraw")):
@@ -97,7 +97,7 @@ def process(cur, mid, text, button):
         if duties != row["duties"]:
             responses.sync(cur,False,mid,duties,festival_plan.load(cur,False)["shifts"],"Availability removed")
         return ("Signup confirmed.\n" + summary(row["draft"]) +
-                "\n" + assigned(duties) + "\nSend MY VOLUNTEER to review. Send VOLUNTEER ALERTS ON to receive duty updates on WhatsApp."), []
+                "\n" + assigned(duties) + "\nSend MY VOLUNTEER to review. Send VOLUNTEER ALERTS ON to receive duty updates on WhatsApp.\nSend VOLUNTEER THANKS ON for one post-race thank-you message."), []
     new = secrets.token_hex(6)
     draft = None
     if text == "VOLUNTEER WITHDRAW":

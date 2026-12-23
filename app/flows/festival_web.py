@@ -7,7 +7,7 @@ from app.flows import festival_admin as admin, festival_plan as plan, festival_w
 from app.flows import festival_volunteers as volunteers, festival_responses as replies
 
 
-from app.flows import festival_messages as messages
+from app.flows import festival_messages as messages, festival_postrace as postrace
 
 
 class Change(BaseModel):
@@ -53,6 +53,7 @@ def enrich(cur, d, sender):
     cur.execute("""SELECT id,occurred,kind,volunteer,detail,channel,editor
                    FROM festival_history_2027 WHERE practice=%s ORDER BY id DESC""",(practice,))
     d["events"] = [dict(e, occurred=e["occurred"].astimezone(window.TZ).isoformat()) for e in cur.fetchall()]
+    d["postrace"] = postrace.summary(d, postrace.eligible(cur,practice))
     return d
 
 
@@ -78,6 +79,19 @@ def change(cur, sender, c):
     config = plan.load(cur,practice,True)
     if config["revision"] != c.revision:
         raise ValueError("Duty setup changed. Refresh and review.")
+    if c.action == "testThanksConsent" and practice and c.target in {"on", "off"}:
+        cur.execute("""UPDATE festival_practice_2027 SET thanks_opted=%s
+                       WHERE member_id=%s AND confirmed IS NOT NULL RETURNING member_id""",
+                    (c.target=="on", c.member))
+        if not cur.fetchone():
+            raise ValueError("Practice signup changed.")
+        result = f"Practice thank-you consent {c.target} for #{c.member}"
+        audit(cur, sender, result, practice)
+        return result
+    if c.action == "thanks":
+        result = postrace.send(cur, c)
+        audit(cur, sender, result, practice)
+        return result
     if c.action == "attendance":
         from app.flows.festival_attendance import mark
         if not re.fullmatch(r"[0-9]{1,18}", c.target) or len(c.fields) != 1:

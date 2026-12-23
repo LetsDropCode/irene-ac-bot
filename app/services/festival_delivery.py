@@ -1,6 +1,7 @@
 """Send opted-in utility updates once. Never transmit a practice event."""
 import requests
 from app import graph_api
+from app.flows import festival_postrace as postrace
 from app.config import WHATSAPP_TOKEN, PHONE_NUMBER_ID
 from app.db import get_cursor
 from app.flows.festival_responses import settings, directory
@@ -13,6 +14,18 @@ def eligible(cur, row):
         return None
     volunteer=row["recipient"]=="volunteer"
     if not settings(cur,False)["notify_volunteers" if volunteer else "notify_leads"]:
+        return None
+    if row.get("kind") == "Thank you":
+        from datetime import datetime
+        from app.flows import festival_window as window
+        if not volunteer or not postrace.can_send(datetime.now(window.TZ)):
+            return None
+        cur.execute("""SELECT m.phone FROM festival_volunteers_2027 v JOIN members m ON m.id=v.member_id
+                       WHERE v.member_id=%s AND v.thanks_phone=m.phone AND m.popia_acknowledged
+                       AND v.confirmed IS NOT NULL FOR SHARE OF v,m""", (row["volunteer"],))
+        member = cur.fetchone()
+        if member and postrace.eligible(cur, False, row["volunteer"]):
+            return member["phone"]
         return None
     if volunteer:
         cur.execute("""SELECT m.phone FROM festival_volunteers_2027 v JOIN members m ON m.id=v.member_id
@@ -60,6 +73,8 @@ def deliver(ident):
                 body={"messaging_product":"whatsapp","to":phone,"type":"template",
                       "template":{"name":name,"language":{"code":"en_US"},"components":[
                           {"type":"body","parameters":[{"type":"text","text":" ".join(row["message"].split())}]}]}}
+                if row.get("kind") == "Thank you":
+                    body["template"] = {"name":postrace.TEMPLATE,"language":{"code":"en_US"}}
                 status="Uncertain"
                 result=requests.post(f"{graph_api.BASE}/{PHONE_NUMBER_ID}/messages",json=body,
                                      headers={"Authorization":f"Bearer {WHATSAPP_TOKEN}"},timeout=(2,6))

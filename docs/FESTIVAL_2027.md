@@ -243,3 +243,15 @@ Use **Race day** in the Committee Hub or **VOLUNTEER ADMIN → Assigned → volu
 4. Download the attendance and signature register from **Reports** in Excel or PDF. Archived rows use volunteer IDs. Open **History → Attendance** to review corrections.
 
 Before registration opens, use **VOLUNTEER TEST WEB** or **VOLUNTEER ADMIN TEST**. Assign a practice volunteer, mark a no-show, check them in late, reset, mark absent again and release the duty. Assign a second volunteer to the vacancy and check the register and history. Practice uses actual SAST timestamps and bypasses race-day timing. It sends no WhatsApp notifications.
+
+### Phase 6 · Post-race
+
+Open **Post-race** for the live report, shift breakdown, recognition list and thank-you controls. The Excel and PDF reports are also in **Reports**. Each person counts once, including volunteers who checked in for several periods. Recorded duties include archived assignments, so a released no-show and a replacement check-in both count. Unmarked active duties are shown separately. These figures describe attendance, not hours worked. The staffing targets reflect current shift settings.
+
+**Recognition** includes everyone with a recorded check-in, regardless of messaging consent. Volunteers with check-ins in different periods receive the multi-period distinction. Download individual PDF certificates or the complete named set. Archived contributors without a current roster name appear by ID only and cannot receive a certificate or message.
+
+Official certificates and manual thank-yous open on 23 March 2027 at midnight SAST. Volunteers send **VOLUNTEER THANKS ON** to the bot to opt in to one WhatsApp thank-you. **VOLUNTEER THANKS OFF** revokes this consent. **VOLUNTEER ALERTS OFF** stops both duty updates and thank-yous. Enabling duty alerts alone does not opt someone into recognition messages.
+
+Review an individual or **Review all eligible**. The bulk action covers the entire eligible roster regardless of search filters. Check names and the fixed template before confirming. The server verifies Meta approval and wording, checks attendance and consent, and queues at most one thank-you per volunteer. Certificates are downloaded separately. Review provider outcomes in **Alerts**. A queued or unsuccessful attempt cannot be repeated from the Hub. No automatic sends are scheduled.
+
+**Practice rehearsal** — Enter through VOLUNTEER TEST WEB, assign two volunteers, check one in and mark the other absent. Confirm the report includes both outcomes and only the attendee appears in recognition. Download a sample certificate, test opt-out and opt-in, then simulate a thank-you. Verify the simulated status and duplicate prevention. Practice uses its own records and never contacts Meta.

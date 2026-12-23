@@ -144,7 +144,7 @@ def update(request:Request, change:web.Change):
 
 
 @router.post("/export")
-def export(request:Request,practice:bool,kind:str,fmt:str,shift:str=""):
+def export(request:Request,practice:bool,kind:str,fmt:str,shift:str="",member:int=0):
     from app.festival_exports import build, TITLES
     if request.headers.get("X-Festival") != ("practice" if practice else "official"):
         return result({},403)
@@ -157,7 +157,7 @@ def export(request:Request,practice:bool,kind:str,fmt:str,shift:str=""):
             report=festival_report.snapshot(cur,practice)
             if not report:
                 return result({},403)
-            content=build(web.enrich(cur,report,sender),kind,shift,fmt)
+            content=build(web.enrich(cur,report,sender),kind,shift,fmt,member)
             web.audit(cur,sender,"Exported "+TITLES[kind]+" - "+fmt,practice)
     except ValueError as exc:
         return result(dict(message=str(exc)),400)
