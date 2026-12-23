@@ -1,5 +1,13 @@
 # Irene Festival Run volunteers · 22 March 2027
 
+## Festival Admin user manual
+
+Select **Admin manual (PDF)** in the signed-in Hub. Send **VOLUNTEER MANUAL** or **VOLUNTEER TEST MANUAL** in WhatsApp, or choose **Recruitment dashboard → Admin manual** in the corresponding admin roster. The committee receives the same private PDF in each mode.
+
+The race committee can use page 3 for official and practice WhatsApp commands, pages 4–9 for the six phases, and pages 10–11 for a complete rehearsal. Send **VOLUNTEER TEST WEB** before **8 February 2027 at 08:00 SAST** and check the Practice label. Leave official reminders off. Registration closes on 21 March 2027 at 17:00 SAST.
+
+## Implementation notes
+
 Apply the normal bot migrations before routing traffic to the new release.
 The Club Hub entry and VOLUNTEER command work in chat without a Meta Flow.
 To enable checkboxes, upload app/flows/assets/festival_2027.json to WhatsApp Manager,
@@ -73,7 +81,7 @@ Choose **Duty setup** from VOLUNTEER ADMIN TEST to practise. Use VOLUNTEER
 ADMIN for live configuration. The two plans are separate. Nothing copies over.
 Choose **Create or edit** to get an example using your committee number.
 
-Send this example after replacing the coordinator placeholder with a active coordinator
+Send this example after replacing the coordinator placeholder with an active coordinator
 WhatsApp number. A South African local number or international format works.
 
 ```text
@@ -158,7 +166,7 @@ Close the panel, refresh and review the latest values before trying again.
   Select a duty for staffing, candidate matches, details, edits and enable/disable.
   Preferred candidates appear before alternatives. Check agreement before assigning
   outside preferences. The bot rechecks capacity, availability and conflicts.
-- **Vacancies** lists open places. **Setup** changes registration dates or personal
+- **Vacancies** lists open places. **Settings** changes registration dates or personal
   signup details. Live signups are self-service only. Practice supports adding,
   editing and withdrawing anonymous test entries. The simulated registration
   window rehearses scheduling without restricting test entries. Access to the

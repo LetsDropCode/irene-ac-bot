@@ -30,3 +30,7 @@ railway_backup*
 schema_backup.sql
 cleaned_submissions_working.xlsx
 tt_*_cleaned.csv
+
+# Private committee manual and source stay outside the public repository
+/docs/Irene_Festival_Run_2027_Admin_Manual.*
+/docs/build_festival_admin_manual.py

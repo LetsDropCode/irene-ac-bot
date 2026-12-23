@@ -28,6 +28,9 @@ def route_message(actions: ModuleType, sender: str, text: str | None, button: di
     if response is not None:
         return response
     festival_key = (button or {}).get("id", "")
+    if text in {"VOLUNTEER MANUAL", "VOLUNTEER TEST MANUAL"} or festival_key in {"duty27:manual", "duty27:test:manual"}:
+        from app.services.festival_manual import reply
+        return reply(actions, sender, text == "VOLUNTEER TEST MANUAL" or festival_key == "duty27:test:manual")
     if text in {"VOLUNTEER WEB", "VOLUNTEER TEST WEB"} or festival_key in {"duty27:web","duty27:test:web"}:
         from app.festival_dashboard import issue
         return issue(actions, sender, text == "VOLUNTEER TEST WEB" or festival_key == "duty27:test:web")

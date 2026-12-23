@@ -90,6 +90,7 @@ def report(cur, practice, key, raw):
                       ("duty27:find","Find volunteer","Search by name, phone or #ID"),
                       ("duty27:waiting:0","Unassigned","Review available volunteers"),
                       ("duty27:plan:0","Duty setup","Review all staffing targets"),
+                      ("duty27:manual","Admin manual","PDF guide to all six phases and practice"),
                       ("duty27:web","Web dashboard","Get a private sign-in code"), HOME]
     offset = int(key.split(":")[1])
     gaps = [s for s in data["shifts"] if s["vacant"]]

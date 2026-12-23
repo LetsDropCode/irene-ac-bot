@@ -21,7 +21,8 @@ def overview(cur, source):
     counts = cur.fetchone()
     total, waiting = counts["total"], counts["waiting"]
     status = "Practice roster" if source == PRACTICE else window.read(cur)[1]
-    return f"{status}\n{total} confirmed · {total-waiting} assigned · {waiting} unassigned", [
+    manual = "VOLUNTEER TEST MANUAL" if source == PRACTICE else "VOLUNTEER MANUAL"
+    return f"{status}\n{total} confirmed · {total-waiting} assigned · {waiting} unassigned\nPDF guide: {manual}", [
         ("duty27:status","Recruitment dashboard","Coverage, vacancies and web access"),
         ("duty27:find","Find volunteer","Search by name, phone or #ID"),
         ("duty27:web","Web dashboard","Get a private sign-in code"),

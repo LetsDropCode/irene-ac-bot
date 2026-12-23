@@ -185,6 +185,13 @@ def send_text(to: str, text: str) -> bool:
     return _send(payload)
 
 
+def send_document(to: str, media_id: str, filename: str, caption: str) -> bool:
+    return _send({
+        "messaging_product": "whatsapp", "to": to, "type": "document",
+        "document": {"id": media_id, "filename": filename, "caption": caption},
+    })
+
+
 def send_image(to: str, image_url: str, caption: str | None = None) -> bool:
     """Send a publicly accessible image in the active WhatsApp conversation."""
     image = {"link": image_url}

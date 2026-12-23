@@ -8,7 +8,7 @@ from app.flows.festival_volunteers import process
 from app.migrations.versions import v20261222_festival_volunteers, v20261222_festival_duties
 from app.flows.festival_admin import screen, practice_screen
 from app.flows import festival_preview
-from app.migrations.versions import v20261222_festival_thanks, v20261222_festival_attendance, v20261222_festival_messages, v20261222_festival_history, v20261222_festival_responses
+from app.migrations.versions import v20261223_festival_manual, v20261222_festival_thanks, v20261222_festival_attendance, v20261222_festival_messages, v20261222_festival_history, v20261222_festival_responses
 from app.migrations.versions import v20261222_festival_practice, v20261222_festival_plan, v20261222_festival_dashboard
 from unittest.mock import patch
 from app.flows.festival_window import manage
@@ -35,6 +35,9 @@ class FestivalSignup(unittest.TestCase):
         v20261222_festival_messages.upgrade(cur)
         v20261222_festival_attendance.upgrade(cur)
         v20261222_festival_thanks.upgrade(cur)
+        v20261223_festival_manual.upgrade(cur)
+        pdf=b"%PDF-test"
+        cur.execute("INSERT INTO festival_manual_2027(pdf) VALUES (%s)",(pdf,))
         cur.execute("""CREATE TABLE job_queue(id serial PRIMARY KEY,job_type text,payload jsonb,
                      run_after timestamp,max_attempts integer,dedupe_key text unique)""")
 
@@ -197,6 +200,7 @@ class FestivalSignup(unittest.TestCase):
             actions = Mock()
             with patch.object(web,"get_cursor",side_effect=lambda *args: nullcontext(cur)):
                 self.assertEqual(client.get("/festival/data").status_code,401)
+                self.assertEqual(client.get("/festival/manual").status_code,401)
                 self.assertEqual(web.issue(actions,"27999999999")["status"],"festival_web_denied")
                 with patch.object(web.secrets,"randbelow",return_value=42):
                     web.issue(actions,editor,True)
@@ -207,6 +211,31 @@ class FestivalSignup(unittest.TestCase):
                 headers={"X-Festival-Code":code}
                 self.assertEqual(client.post("/festival/login",headers=headers).status_code,200)
                 self.assertEqual(client.post("/festival/login",headers=headers).status_code,401)
+                from app.services import festival_manual as manual
+                from app.flows.webhook_dispatch import route_message
+                with patch.object(manual,"get_cursor",side_effect=lambda *args:nullcontext(cur)), patch.object(
+                        manual.requests,"post") as upload, patch("app.services.job_queue_service.enqueue_whatsapp_send") as queue:
+                    upload.return_value.json.return_value={"id":"mock-media"}
+                    for test in (False,True):
+                        res=client.get("/festival/manual",params={"practice":test})
+                        self.assertEqual(res.content,pdf)
+                        self.assertEqual(res.headers["content-type"],"application/pdf")
+                        self.assertIn("no-store",res.headers["cache-control"])
+                        command="VOLUNTEER TEST MANUAL" if test else "VOLUNTEER MANUAL"
+                        key="duty27:test:manual" if test else "duty27:manual"
+                        self.assertIn(key,[r[0] for r in (practice_screen if test else screen)(cur,"status")[1]])
+                        for text,button in [(command,None),(None,{"id":key})]:
+                            self.assertEqual(route_message(actions,editor,text,button)["status"],"festival_manual")
+                            self.assertEqual(upload.call_args.kwargs["files"]["file"][1],pdf)
+                            payload=queue.call_args.args[0]
+                            self.assertEqual(payload["to"],editor)
+                            self.assertEqual(payload["document"]["id"],"mock-media")
+                            self.assertEqual("page 10" in payload["document"]["caption"],test)
+                    self.assertEqual(route_message(actions,"27999999999","VOLUNTEER MANUAL",None)["status"],"festival_manual_denied")
+                    self.assertEqual(upload.call_count,4)
+                    upload.side_effect=manual.requests.Timeout()
+                    self.assertEqual(route_message(actions,editor,"VOLUNTEER MANUAL",None)["status"],"festival_manual_unavailable")
+                    self.assertEqual(queue.call_count,4)
                 self.assertEqual(client.get("/festival/data?practice=true").json()["filled"],1)
                 self.assertEqual(len(client.get("/festival/data").json()["people"]),17)
                 remove = pick(pick("view:1","During the race"),"Remove duty")
@@ -364,6 +393,11 @@ class FestivalSignup(unittest.TestCase):
                 post(fetch(False),"signup",409,member=1,version=1,roles=["1"],slots=["1"])
                 post(fetch(False),"signup",409,roles=["1"],slots=["1"])
                 post(fetch(False),"schedule",target="202001010800:202703211700")
+                self.assertEqual(client.get("/festival/manual?practice=true").status_code,403)
+                self.assertEqual(client.get("/festival/manual").status_code,200)
+                with patch.object(manual,"get_cursor",side_effect=lambda *args:nullcontext(cur)), patch.object(manual.requests,"post") as upload:
+                    self.assertEqual(route_message(actions,editor,"VOLUNTEER TEST MANUAL",None)["status"],"festival_practice_closed")
+                    upload.assert_not_called()
                 post(fetch(False),"signup",roles=["1"],slots=["1"])
                 own=fetch(False)
                 self.assertEqual(own["me"],2)

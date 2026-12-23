@@ -374,6 +374,19 @@ function reports(reset){
     b.append(r);
   }
 }
+el('manual').onclick=async()=>{
+  const scope=practice;
+  try{
+    const res=await fetch('/festival/manual?practice='+scope,{cache:'no-store'});
+    if(res.status===401)return login();
+    if(res.status===403){el('notice').textContent='Practice is closed. Switch to Official to download the guide.';return;}
+    if(!res.ok||res.headers.get('content-type')!=='application/pdf')throw Error();
+    const a=node('a','');
+    a.download='Irene_Festival_Run_2027_Admin_Manual.pdf';
+    a.href=URL.createObjectURL(await res.blob());
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  }catch{el('notice').textContent='Manual unavailable. Try again or send '+(scope?'VOLUNTEER TEST MANUAL':'VOLUNTEER MANUAL')+' in WhatsApp.';}
+};
 el('refresh').onclick=refresh;
 setInterval(()=>{if(!document.hidden&&el('login').hidden&&!busy)refresh();},15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&el('login').hidden)refresh();});
@@ -437,7 +450,7 @@ function guide(){
   openPanel('Working across web and WhatsApp');
   detail.append(node('p',practice?'Practice uses anonymous entries and a separate duty plan. Practice dates never change public access.':'Official saves update the bot immediately. Request a fresh WhatsApp reply to see the changes.'));
   const prefix=practice?'VOLUNTEER TEST ':'VOLUNTEER ';
-  for(const [cmd,desc] of [['ADMIN','Roster and setup'],['STATUS','Recruitment totals'],['VACANCIES','Understaffed shifts'],['FIND #1','Find a volunteer'],['WEB','New sign-in code']]){
+  for(const [cmd,desc] of [['ADMIN','Roster and setup'],['STATUS','Recruitment totals'],['VACANCIES','Understaffed shifts'],['FIND #1','Find a volunteer'],['WEB','New sign-in code'],['MANUAL','Festival Admin PDF']]){
     detail.append(line(node('b',prefix+cmd),node('span',desc)));
   }
   detail.append(node('p','A volunteer can send MY DUTY to see official assignments. Volunteers send VOLUNTEER ALERTS ON for duty updates. Coordinators send FESTIVAL ALERTS ON for roster changes.'));

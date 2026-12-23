@@ -109,6 +109,23 @@ def actor(cur,request):
     return row["actor"] if row and festival_window.committee(row["actor"]) else None
 
 
+@router.get("/manual")
+def manual(request: Request, practice: bool = False):
+    from app.services import festival_manual
+    with get_cursor(False) as cur:
+        if not actor(cur, request):
+            return result({}, 401)
+        try:
+            pdf = festival_manual.read(cur, practice)
+        except PermissionError:
+            return result({}, 403)
+    if not pdf:
+        return result({}, 503)
+    return Response(pdf, media_type="application/pdf", headers={
+        **HEADERS, "Content-Disposition": f'attachment; filename="{festival_manual.FILENAME}"',
+    })
+
+
 @router.get("/data")
 def data(request: Request, practice: bool=False):
     with get_cursor(False) as cur:
