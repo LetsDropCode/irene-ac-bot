@@ -57,6 +57,14 @@ def roster(cur, group, offset, source):
 
 
 def screen(cur, key, *, practice=False, sender="", raw=""):
+    if attendance := re.fullmatch(r"mark:([0-9]{1,10}):([0-9]{1,19}):([0-9]{1,18}):(in|absent|reset)",key):
+        from app.flows.festival_attendance import mark
+        mid, version, oid, action = attendance.groups()
+        try:
+            result = mark(cur, practice, int(mid), int(version), int(oid), action)
+        except ValueError as exc:
+            result = str(exc)
+        return result, [(f"duty27:view:{mid}", "Volunteer details", "Review assignments"), HOME]
     if practice and (reply:=re.fullmatch(r"reply:([0-9]{1,10}):([0-9]{1,18}):(accept|decline)",key)):
         try:
             message=replies.respond(cur,True,int(reply[1]),int(reply[2]),reply[3]=="accept")
@@ -73,7 +81,7 @@ def screen(cur, key, *, practice=False, sender="", raw=""):
     page = re.fullmatch(r"(all|waiting|assigned):([0-9]{1,8})", key)
     if page:
         return roster(cur, page[1], int(page[2]), source)
-    match = re.fullmatch(r"(view|card|slot|preview|save):([0-9]{1,10})(?::([0-9]{1,19}):([1-3])(?::([0-7]|@[0-9]{1,7}\.[0-9]{1,10}|p[0-9]{1,7}))?)?", key)
+    match = re.fullmatch(r"(view|card|roll|slot|preview|save):([0-9]{1,10})(?::([0-9]{1,19}):([1-3])(?::([0-7]|@[0-9]{1,7}\.[0-9]{1,10}|p[0-9]{1,7}))?)?", key)
     if not match:
         return STALE
     action, mid, revision, slot_id, role_id = match.groups()
@@ -88,6 +96,20 @@ def screen(cur, key, *, practice=False, sender="", raw=""):
     saved, duties = person["confirmed"], person["duties"]
     visible = plan.display(duties, shifts)
     back = (f"duty27:view:{mid}", "Volunteer details", "Cancel and review current duties")
+    if action == "roll":
+        rows = []
+        lines = [f"{name} #{mid} - Attendance", "No-shows hold their place until you remove the duty."]
+        for slot,o in replies.offers(cur,practice,int(mid)).items():
+            status = o["attendance"]
+            stamp = o["recorded"].astimezone(window.TZ).strftime(" %H:%M SAST") if o["recorded"] else ""
+            lines.append(f"{slot} - {o['label']}: {status}{stamp}")
+            for code,title in (("in","Check in"),("absent","No-show"),("reset","Reset")):
+                if ((code=="in" and status=="Checked in") or (code=="absent" and status!="Expected")
+                        or (code=="reset" and status=="Expected")):
+                    continue
+                rows.append((f"duty27:mark:{mid}:{person['revision']}:{o['id']}:{code}",
+                             (title+" - "+slot)[:24],o["label"][:72]))
+        return "\n".join(lines), rows+[back,HOME]
     if action == "card":
         statuses = replies.offers(cur,practice,int(mid))
         choices=[]
@@ -103,6 +125,7 @@ def screen(cur, key, *, practice=False, sender="", raw=""):
         rows = [(f"duty27:slot:{mid}:{person['revision']}:{i}", slot, visible.get(slot, "Assign duty"))
                 for i, slot in enumerate(SLOTS, 1) if slot in saved["slots"]]
         if duties:
+            rows.append((f"duty27:roll:{mid}", "Attendance", "Check in, mark a no-show or correct attendance"))
             rows.append((f"duty27:card:{mid}", "View duty card", "Check volunteer reporting instructions"))
         return body, rows + [HOME]
     if revision != str(person["revision"]) or not slot_id:

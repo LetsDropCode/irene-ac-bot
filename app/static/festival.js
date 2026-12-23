@@ -40,7 +40,7 @@ el('logout').onclick=async()=>{
 };
 let tab='Home',filters={},busy=false,limit=60;
 const panel=el('panel'),detail=el('detail'),tools=el('tools'),content=el('content');
-const pages=['Home','Overview','Volunteers','Duties','Vacancies','Reports','History','Messages','Alerts','Settings'];
+const pages=['Home','Overview','Race day','Volunteers','Duties','Vacancies','Reports','History','Messages','Alerts','Settings'];
 function button(text,fn,cls=''){
   const b=node('button',text,cls);b.type='button';b.onclick=fn;return b;
 }
@@ -72,6 +72,7 @@ function match(p,s){
   if(!p.preferences.slots.includes(s.slot))return 'Unavailable';
   if(p.duties[s.slot])return 'Period occupied';
   if(overlap(p,s))return 'Time conflict';
+  if(state.offers.some(o=>o.volunteer===p.id&&o.duty===s.id&&o.attendance==='No-show'))return 'Previous no-show';
   if(state.offers.some(o=>o.volunteer===p.id&&o.duty===s.id&&o.status==='Declined'))return 'Previously declined';
   return p.preferences.roles.includes(s.role)?'Preferred':'Alternative';
 }
@@ -89,6 +90,7 @@ function alerts(){
   }
   for(const p of state.people){
     const issues=[];
+    if(state.offers.some(o=>o.volunteer===p.id&&o.attendance==='No-show'&&['Pending','Accepted'].includes(o.status)))issues.push('No-show');
     if(state.offers.some(o=>o.volunteer===p.id&&o.status==='Pending'))issues.push('Awaiting response');
     if(!Object.keys(p.duties).length)issues.push('Unassigned');
     if(!p.name.trim()||!p.phone||!p.preferences.roles.length||!p.preferences.slots.length)issues.push('Incomplete profile');
@@ -212,6 +214,7 @@ function draw(reset=false){
   if(tab==='History')historyView(reset);
   if(tab==='Reports')reports(reset);
   if(tab==='Settings'){settingsView();setup();}
+  if(tab==='Race day')raceDay(reset);
   if(tab==='Messages')messagesView();
   if(tab==='Alerts')alertsView(reset);
 }
@@ -273,7 +276,7 @@ function showShift(s){
   detail.append(controls);
   if(!s.enabled)return;
   detail.append(node('h3',s.filled+' of '+s.needed+' assigned · '+s.vacant+' vacant'));
-  const order=['Assigned','Preferred','Alternative','Period occupied','Time conflict','Previously declined'];
+  const order=['Assigned','Preferred','Alternative','Period occupied','Time conflict','Previously declined','Previous no-show'];
   const matches=editing.people.map(p=>[p,match(p,s)]).filter(([,m])=>order.includes(m)).sort((a,b)=>order.indexOf(a[1])-order.indexOf(b[1]));
   for(const [p,m] of matches){
     const pending=editing.offers.find(o=>o.volunteer===p.id&&o.duty===s.id&&['Pending','Accepted'].includes(o.status));
@@ -343,7 +346,7 @@ function historyView(reset){
   const b=box('Activity · SAST');
   for(const e of list.slice(0,limit)){
     const d=e.detail,fmt=x=>Object.values(x||{}).join(', ')||'None';
-    const info=d.name|| (d.before||d.after?fmt(d.before)+' → '+fmt(d.after):'');
+    const info=d.attendance?d.name+' · '+d.previous+' → '+d.attendance:d.name|| (d.before||d.after?fmt(d.before)+' → '+fmt(d.after):'');
     const r=line(field(e.kind,e.occurred.slice(0,19).replace('T',' ')),field(e.channel,e.editor?'•••• '+e.editor:''),
       field(e.volunteer?'#'+e.volunteer:'',info));
     if(Object.keys(d).length)r.append(button('Details',()=>{
@@ -361,7 +364,7 @@ function reports(reset){
 
   const b=box('Download reports');
   b.append(node('p','Fresh database snapshot. Reports include private contact information. Share only with authorised organisers.'));
-  const kinds={register:'Volunteer register',allocation:'Duty allocations',roster:'Individual shift roster',vacancies:'Outstanding vacancies',waiting:'Unassigned volunteers',attendance:'Printable race-day register',history:'Registration and assignment history'};
+  const kinds={register:'Volunteer register',allocation:'Duty allocations',roster:'Individual shift roster',vacancies:'Outstanding vacancies',waiting:'Unassigned volunteers',attendance:'Race-day attendance and signature register',history:'Registration and assignment history'};
   for(const [kind,title] of Object.entries(kinds)){
     const s=select(state.shifts.map(t=>t.name+' · '+t.start),state.shifts.map(t=>t.id),filters.report);
     s.onchange=()=>{filters.report=s.value;};
@@ -394,6 +397,7 @@ function home(){
   const quick=(title,subtitle,fn)=>{
     const b=button('',fn);b.append(node('strong',title),node('small',subtitle));shortcuts.append(b);
   };
+  quick('Race day','Check in and manage no-shows',()=>navigate('Race day'));
   quick('Create a shift','Set a role, target and lead',()=>shiftForm());
   quick('Allocate duties',d.waiting+' people unassigned',()=>{navigate('Volunteers');filters.status='no';draw(true);});
   quick('Registration dates',practice?'Rehearse opening and closing':'Manage the public window',schedule);
@@ -496,7 +500,7 @@ function responseRows(p){
   detail.append(node('small',practice?'Test responses are simulated.':p.opted?'WhatsApp duty updates enabled':'No WhatsApp opt-in. Volunteer can still send MY DUTY.'));
   for(const o of offers){
     const row=node('div','','row');
-    row.append(field(o.label+' · '+o.status,o.slot,o.status==='Accepted'?'ok':'mid'));
+    row.append(field(o.label+' · '+o.status,o.slot+' · '+o.attendance,o.status==='Accepted'?'ok':'mid'));
     if(o.status==='Pending'&&(practice||editing.me===p.id)){
       for(const action of ['accept','decline']){
         row.append(button(action==='accept'?'Accept duty':'Decline duty',()=>review(
@@ -601,4 +605,78 @@ function composeUpdate(){
       message.replace(/\s+/g,' ') + '. Reply MY DUTY to review your current duties and accept or decline. Reply VOLUNTEER ALERTS OFF to stop duty updates.\n\n'+
       eligible.map(p=>p.name+' #'+p.id).join(', '));
   });
+}
+
+function raceDay(reset){
+  const statuses=['Expected','Checked in','No-show'];
+  if(reset){
+    const q=input('search',filters.q||'');
+    q.placeholder='Name or #ID';q.setAttribute('aria-label','Find a volunteer');
+    q.oninput=()=>{filters.q=q.value;limit=60;draw();};tools.append(q);
+    control('shift','All shifts',state.shifts.map(s=>[s.name+' · '+s.report,s.id]));
+    control('attendance','All attendance',statuses.map(s=>[s,s]));
+  }
+  const live=state.time.slice(0,10)==='2027-03-22';
+  const people=new Map(state.people.map(p=>[p.id,p]));
+  const active=state.offers.filter(o=>people.has(o.volunteer)&&['Pending','Accepted'].includes(o.status)
+    &&(!filters.shift||filters.shift===o.duty));
+  const tally=(list,key)=>list.filter(o=>o.attendance===key).length;
+  const summary=box('Race day · 22 March 2027');
+  summary.append(node('p',practice?'Practice only · Times show when you recorded each test.':
+    live?'Attendance is open · Times in SAST':'Official attendance is editable on race day only · SAST'));
+  const totals=node('div','','grid');
+  totals.append(field(new Set(active.filter(o=>o.attendance==='Checked in').map(o=>o.volunteer)).size,'Volunteers present'));
+  for(const key of statuses)totals.append(field(tally(active,key),key+' · duties'));
+  summary.append(totals,node('p','A no-show holds the position until released. Check in a late arrival or release the duty and choose a replacement.'));
+  for(const s of state.shifts){
+    if(filters.shift&&filters.shift!==s.id)continue;
+    const list=active.filter(o=>o.duty===s.id),missing=tally(list,'No-show');
+    if(!missing&&!s.vacant&&!filters.shift)continue;
+    summary.append(line(field(s.name,s.report+' · '+s.point),field(tally(list,'Checked in')+' of '+s.needed+' present',missing+' no-shows · '+s.vacant+' open'),
+      button(s.vacant?'Find replacement':'View shift',()=>showShift(s))));
+  }
+  const archived=state.offers.filter(o=>o.recorded&&!['Pending','Accepted'].includes(o.status)&&(!filters.shift||filters.shift===o.duty));
+  if(archived.length){
+    const log=node('details','');
+    log.append(node('summary','Past assignments with attendance · '+archived.length));
+    for(const o of archived)log.append(line(field('#'+o.volunteer+' · '+o.label,o.slot+' · '+o.status),field(o.attendance,o.recorded.slice(0,19).replace('T',' ')+' SAST')));
+    summary.append(log);
+  }
+  const q=(filters.q||'').trim().toLowerCase();
+  const list=active.filter(o=>{
+    const p=people.get(o.volunteer);
+    return (!filters.attendance||filters.attendance===o.attendance)&&
+      (!q||p.name.toLowerCase().includes(q)||q.replace(/^#/,'')===String(p.id));
+  }).sort((a,b)=>people.get(a.volunteer).name.localeCompare(people.get(b.volunteer).name));
+  const b=box('Duty register · '+list.length);
+  b.append(button('Attendance reports',()=>navigate('Reports')));
+  if(!list.length)b.append(node('p','No matching duties. Assign volunteers in Duties or change your filters.'));
+  for(const o of list.slice(0,limit)){
+    const p=people.get(o.volunteer),s=shiftBy(o.duty);
+    const row=line(button(p.name+' #'+p.id,()=>person(p)),
+      field(o.label,o.slot+(s?' · '+s.report+' · '+s.point:'')),
+      field(o.attendance,o.status+(o.recorded?' · '+o.recorded.slice(11,19)+' SAST':''),o.attendance==='Checked in'?'ok':o.attendance==='No-show'?'warn':''));
+    const actions=node('div','','row');
+    function mark(code,label){
+      actions.append(button(label,()=>{
+        openPanel('Attendance');
+        review({action:'attendance',member:p.id,target:String(o.id),version:p.revision,fields:[code]},
+          label+' · '+p.name+' #'+p.id+'\n'+o.label+' · '+o.slot+'\nCurrent attendance: '+o.attendance+
+          (code==='absent'?'\nThe duty stays assigned until released.':''));
+      },code==='in'?'primary':''));
+    }
+    if(practice||live){
+      if(o.attendance!=='Checked in')mark('in','Check in');
+      if(o.attendance==='Expected'){
+        if(practice||!s||state.time.slice(11,16)>=s.report)mark('absent','No-show');
+        else actions.append(node('small','No-show available at '+s.report));
+      }else mark('reset','Reset to expected');
+      if(o.attendance==='No-show')actions.append(button('Release duty',()=>{
+        openPanel('Release duty');
+        assign(p,o.slot,['Release no-show position and keep signup. Duty removal notifications apply.','0','']);
+      }));
+    }
+    row.append(actions);b.append(row);
+  }
+  more(b,list.length);
 }

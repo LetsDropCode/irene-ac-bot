@@ -77,10 +77,13 @@ def report(cur, practice, key, raw):
                 f"{data['filled']} of {data['required']} shift positions filled · {data['vacancies']} vacant\n"
                 f"{data['generic']} general assignments outside shift targets.")
         cur.execute("""SELECT count(*) FILTER (WHERE status='Pending') AS pending,
-                       count(*) FILTER (WHERE status='Accepted') AS accepted FROM festival_offers_2027
-                       WHERE practice=%s""",(practice,))
+                       count(*) FILTER (WHERE status='Accepted') AS accepted,
+                       count(*) FILTER (WHERE attendance='Checked in') AS present,
+                       count(*) FILTER (WHERE attendance='No-show') AS absent FROM festival_offers_2027
+                       WHERE practice=%s AND status IN ('Pending','Accepted')""",(practice,))
         responses=cur.fetchone()
         body+=f"\n{responses['pending']} pending · {responses['accepted']} accepted"
+        body+=f"\nDuties: {responses['present']} checked in · {responses['absent']} no-shows"
         if not data["shifts"]:
             body += "\nNo enabled shifts yet. Set up shifts to track vacancies."
         return body, [("duty27:gaps:0","Vacancies","Open places by shift"),

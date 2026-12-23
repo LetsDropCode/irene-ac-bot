@@ -232,3 +232,14 @@ Open **Messages → Compose update** for duty-related WhatsApp messages. Choose 
 **Edit reminders** starts with all rules off. Enable a follow-up after 24 hours pending, or reminders for accepted duties 24 hours and two hours before reporting on 22 March 2027 SAST. Only enabled shifts with reporting times qualify. The job runner checks for due reminders on each tick. Enabling a rule can immediately queue overdue reminders within its window. Each rule runs once per assignment. Pausing volunteer notifications in Settings also pauses these sends.
 
 In practice, assign a test volunteer to a shift reporting at 06:00. Enable the rules and use **Simulate reminders** on 21 March at noon for a pending assignment older than 24 hours. Accept it, simulate again at noon, then at 04:00 on 22 March. Check **Alerts** for simulated results. Repeating a time skips previously simulated reminders. No practice action queues WhatsApp messages or changes official settings. In official mode, Meta accepted means WhatsApp took the request, without confirming delivery.
+
+### Phase 5 · Race day
+
+Use **Race day** in the Committee Hub or **VOLUNTEER ADMIN → Assigned → volunteer → Attendance** in WhatsApp. Committee members can record attendance for each current pending or accepted duty on 22 March 2027 SAST. Check-ins can start at midnight. For timed shifts, mark a no-show only from the reporting time. General duties have no reporting time. No-shows require a committee decision.
+
+1. Search by name or #ID, filter by shift and confirm the period. Choose **Check in**. The Hub counts people once and duties separately. The totals follow the shift filter. Name and attendance filters narrow the duty list.
+2. Choose **No-show** to flag a gap while reserving the position. Check in a late arrival directly. Use **Reset to expected** to undo a mistake. History keeps the time, channel and editor suffix. Attendance does not change duty acceptance. Automatic reminders skip marked assignments.
+3. To replace an absent volunteer, confirm **Release duty** in the Hub or remove the duty from the volunteer’s period in WhatsApp. The signup and other duties remain. Normal removal notifications apply. Open **Find replacement** for the shift and assign someone available. Released attendance remains under past assignments and in reports.
+4. Download the attendance and signature register from **Reports** in Excel or PDF. Archived rows use volunteer IDs. Open **History → Attendance** to review corrections.
+
+Before registration opens, use **VOLUNTEER TEST WEB** or **VOLUNTEER ADMIN TEST**. Assign a practice volunteer, mark a no-show, check them in late, reset, mark absent again and release the duty. Assign a second volunteer to the vacancy and check the register and history. Practice uses actual SAST timestamps and bypasses race-day timing. It sends no WhatsApp notifications.

@@ -49,7 +49,7 @@ def queue(cur, practice, mid, kind, message, target, dispatch, offer=None):
 
 
 def due(offer, shift, rule, now):
-    if not shift or not shift["enabled"]:
+    if offer.get("attendance", "Expected") != "Expected" or not shift or not shift["enabled"]:
         return False
     report_at = datetime.fromisoformat("2027-03-22T" + shift["report"]).replace(tzinfo=window.TZ)
     delta = timedelta(hours=RULES[rule])

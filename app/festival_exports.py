@@ -13,6 +13,8 @@ def history_detail(event):
     d=event["detail"]
     def duties(key):
         return ", ".join(f"{slot}: {role}" for slot,role in (d.get(key) or {}).items()) or "None"
+    if event["kind"]=="Attendance":
+        return f"{d['name']} ({d['slot']}): {d['previous']} to {d['attendance']}"
     parts=[]
     if d.get("before") or d.get("after"):
         parts.append(duties("before")+" to "+duties("after"))
@@ -29,7 +31,7 @@ def rows(d,kind,shift):
     if kind=="history":
         return ["SAST","Event","Volunteer","Channel","Details"],[
             [e["occurred"][:19].replace("T"," "),e["kind"],str(e["volunteer"] or ""),e["channel"],history_detail(e)]
-            for e in d["events"] if e["kind"] in {"Opening balance","Registration","Assignment","Preferences","Withdrawal"}]
+            for e in d["events"] if e["kind"] in {"Opening balance","Registration","Assignment","Preferences","Withdrawal","Attendance"}]
     if kind=="vacancies":
         return ["Shift","Report","Meeting point","Coordinator","Required","Filled","Open"],[
             [s["name"],s["report"],s["point"],s["lead"],s["needed"],s["filled"],s["vacant"]]
@@ -39,8 +41,10 @@ def rows(d,kind,shift):
             [p["id"],p["name"],p["phone"],", ".join(p["preferences"]["slots"]),", ".join(p["preferences"]["roles"]),
              ", ".join(display(p["duties"],shifts).values()) or "Unassigned"] for p in people if kind=="register" or not p["duties"]]
     attendance=kind=="attendance"
-    headers=["Volunteer","Phone","Period","Duty","Report","Meeting point"]+(["Signature"] if attendance else ["Coordinator","Hours","Response"])
+    headers=["Volunteer","Phone","Period","Duty","Report","Meeting point"]+(["Attendance","Time SAST","Signature"] if attendance else ["Coordinator","Hours","Response"])
     responses={(o["volunteer"],o["slot"]):o["status"] for o in d.get("offers",[]) if o["status"] in ("Accepted","Pending")}
+    marks={(o["volunteer"],o["slot"]):[o.get("attendance","Expected"),(o.get("recorded") or "")[11:19],""]
+           for o in d.get("offers",[]) if o["status"] in ("Accepted","Pending")}
     result=[]
     for p in people:
         for slot,r in (p["duties"] or ({"":"Unassigned"} if attendance else {})).items():
@@ -48,7 +52,12 @@ def rows(d,kind,shift):
                 continue
             s=shifts.get(r,{})
             result.append([p["name"],p["phone"],slot,s.get("name",r),s.get("report",""),s.get("point","")]+
-                          ([""] if attendance else [s.get("lead",""),s.get("start","")+" - "+s.get("end",""),responses.get((p["id"],slot),"")]))
+                          (marks.get((p["id"],slot),["","",""]) if attendance else [s.get("lead",""),s.get("start","")+" - "+s.get("end",""),responses.get((p["id"],slot),"")]))
+    if attendance:
+        for o in d.get("offers",[]):
+            if o["status"] not in ("Accepted","Pending") and o.get("recorded"):
+                result.append([f"#{o['volunteer']}", "", o["slot"], o["label"], "", "",
+                               o["attendance"]+" (archived)", o["recorded"][11:19], ""])
     return headers,sorted(result,key=lambda r:(r[3],r[0]))
 
 

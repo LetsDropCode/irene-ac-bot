@@ -8,7 +8,7 @@ from app.flows.festival_volunteers import process
 from app.migrations.versions import v20261222_festival_volunteers, v20261222_festival_duties
 from app.flows.festival_admin import screen, practice_screen
 from app.flows import festival_preview
-from app.migrations.versions import v20261222_festival_messages, v20261222_festival_history, v20261222_festival_responses
+from app.migrations.versions import v20261222_festival_attendance, v20261222_festival_messages, v20261222_festival_history, v20261222_festival_responses
 from app.migrations.versions import v20261222_festival_practice, v20261222_festival_plan, v20261222_festival_dashboard
 from unittest.mock import patch
 from app.flows.festival_window import manage
@@ -32,6 +32,7 @@ class FestivalSignup(unittest.TestCase):
         v20261222_festival_history.upgrade(cur)
         v20261222_festival_responses.upgrade(cur)
         v20261222_festival_messages.upgrade(cur)
+        v20261222_festival_attendance.upgrade(cur)
         cur.execute("""CREATE TABLE job_queue(id serial PRIMARY KEY,job_type text,payload jsonb,
                      run_after timestamp,max_attempts integer,dedupe_key text unique)""")
 
@@ -275,6 +276,23 @@ class FestivalSignup(unittest.TestCase):
                     post(fetch(), "simulate", target="2027-03-22T04:00")
                 self.assertEqual(sum(a["kind"]=="Reminder" and a["offer"]==o["id"]
                                      for a in fetch()["alerts"]), 1)
+                def attendance(code, status=200):
+                    d=fetch()
+                    v=next(p["revision"] for p in d["people"] if p["id"]==1)
+                    post(d,"attendance",status,member=1,target=str(o["id"]),version=v,fields=[code])
+                def check_button():
+                    return next(row[0].removeprefix("duty27:test:") for row in practice_screen(cur,"roll:1")[1]
+                                if row[0].endswith(f":{o['id']}:in"))
+                stale=check_button()
+                attendance("absent")
+                self.assertEqual(fetch()["offers"][0]["attendance"],"No-show")
+                self.assertIn("changed",practice_screen(cur,stale)[0])
+                self.assertIn("Checked in",practice_screen(cur,check_button())[0])
+                attendance("absent",409)
+                self.assertTrue(fetch()["offers"][0]["recorded"])
+                self.assertFalse(any(e["kind"]=="Attendance" for e in fetch(False)["events"]))
+                attendance("reset")
+                self.assertIsNone(fetch()["offers"][0]["recorded"])
                 post(fetch(),"decline",member=1,target=str(o["id"]))
                 post(fetch(), "broadcast", 409, **update)
                 declined=fetch()
@@ -284,6 +302,22 @@ class FestivalSignup(unittest.TestCase):
                 self.assertEqual(next(s for s in declined["shifts"] if s["id"]=="@4")["vacant"],3)
                 cur.execute("SELECT count(*) AS n FROM job_queue")
                 self.assertEqual(cur.fetchone()["n"],0)
+                alex=next(p for p in fetch()["people"] if p["id"]==1)
+                post(fetch(),"assign",member=1,version=alex["revision"],slot=2,target="@4")
+                o=fetch()["offers"][0]
+                attendance("absent")
+                v=next(p["revision"] for p in fetch()["people"] if p["id"]==1)
+                post(fetch(),"assign",member=1,version=v,slot=2,target="0")
+                released=fetch()
+                self.assertEqual(next(s for s in released["shifts"] if s["id"]=="@4")["vacant"],3)
+                self.assertEqual(next(a for a in released["offers"] if a["id"]==o["id"])["attendance"],"No-show")
+                attendance("in",409)
+                v=next(p["revision"] for p in released["people"] if p["id"]==1)
+                post(released,"assign",member=1,version=v,slot=2,target="@4")
+                o=fetch()["offers"][0]
+                self.assertEqual(o["attendance"],"Expected")
+                attendance("in")
+                self.assertEqual(fetch()["offers"][0]["attendance"],"Checked in")
                 post(declined,"seen",member=declined["alerts"][0]["id"])
                 post(fetch(),"notifications",fields=["off","on"])
                 self.assertFalse(fetch()["notifications"]["notify_volunteers"])
@@ -296,6 +330,9 @@ class FestivalSignup(unittest.TestCase):
                         if fmt=="xlsx":
                             book=load_workbook(BytesIO(res.content))
                             self.assertIn("PRACTICE ONLY",book.active["A1"].value)
+                            if kind=="attendance":
+                                values={row[6] for row in book.active.iter_rows(min_row=4,values_only=True)}
+                                self.assertTrue({"No-show (archived)","Checked in"} <= values)
                         else:
                             self.assertTrue(res.content.startswith(b"%PDF"))
                 post(fetch(),"withdraw",member=who["id"],version=who["revision"]+2)
@@ -325,6 +362,8 @@ class FestivalSignup(unittest.TestCase):
                 v=next(p for p in own["people"] if p["id"]==2)["revision"]
                 post(fetch(False),"assign",member=2,version=v,slot=1,target="2")
                 offer=fetch(False)["offers"][0]
+                revision=next(p["revision"] for p in fetch(False)["people"] if p["id"]==2)
+                post(fetch(False),"attendance",409,member=2,version=revision,target=str(offer["id"]),fields=["in"])
                 self.assertIn("DUTY ACCEPT",send("MY DUTY",mid=2)[0])
                 post(fetch(False),"accept",409,member=1,target=str(offer["id"]))
                 with patch.object(worker,"get_cursor",side_effect=lambda *args:nullcontext(cur)), patch.object(worker.requests,"post") as outbound:

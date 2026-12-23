@@ -78,6 +78,11 @@ def change(cur, sender, c):
     config = plan.load(cur,practice,True)
     if config["revision"] != c.revision:
         raise ValueError("Duty setup changed. Refresh and review.")
+    if c.action == "attendance":
+        from app.flows.festival_attendance import mark
+        if not re.fullmatch(r"[0-9]{1,18}", c.target) or len(c.fields) != 1:
+            raise ValueError("Choose a duty and attendance action.")
+        return mark(cur, practice, c.member, c.version, int(c.target), c.fields[0])
     if c.action in {"broadcast", "simulate", "reminders"}:
         result = messages.change(cur, c, config["shifts"])
         audit(cur, sender, result, practice)

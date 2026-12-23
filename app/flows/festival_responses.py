@@ -188,9 +188,10 @@ def enrich(cur,d,sender):
     d["leads"]=[phone for phone,c in contacts.items() if c["active"]]
     d["rosterOpted"]=contacts[sender]["opted"]
     d["notifications"]=dict(settings(cur,practice))
-    cur.execute("""SELECT id,volunteer,slot,duty,label,status,changed FROM festival_offers_2027
+    cur.execute("""SELECT id,volunteer,slot,duty,label,status,changed,attendance,recorded FROM festival_offers_2027
                    WHERE practice=%s ORDER BY id DESC""",(practice,))
-    d["offers"]=[dict(o,changed=o["changed"].astimezone(window.TZ).isoformat()) for o in cur.fetchall()]
+    d["offers"]=[dict(o,recorded=o["recorded"].astimezone(window.TZ).isoformat() if o["recorded"] else None,
+                      changed=o["changed"].astimezone(window.TZ).isoformat()) for o in cur.fetchall()]
     cur.execute("""SELECT id,offer,kind,message,status,volunteer,created,recipient,seen,audience FROM festival_alerts_2027
                    WHERE practice=%s ORDER BY id DESC""",(practice,))
     d["alerts"]=[dict(a,created=a["created"].astimezone(window.TZ).isoformat()) for a in cur.fetchall()]
